@@ -45,11 +45,13 @@ async def send_email(
 def test_validation():
     print("--- 1. Testing Valid Payload ---")
     try:
-        valid_payload = SendMessageSchema(
-            from_="admin@company.com",
-            to=["user@example.com"],
-            subject="Weekly Report",
-            text="Here is your report.",
+        valid_payload = SendMessageSchema.model_validate(
+            {
+                "from": "admin@company.com",
+                "to": ["user@example.com"],
+                "subject": "Weekly Report",
+                "text": "Here is your report.",
+            }
         )
         print("✅ Valid payload passed validation!")
         print(f"Data: {valid_payload.to_mailgun_payload()}")
@@ -58,11 +60,13 @@ def test_validation():
 
     print("\n--- 2. Testing Invalid Email ---")
     try:
-        SendMessageSchema(
-            from_="admin@company.com",
-            to=["bad-email-format"],  # Missing @
-            subject="Test",
-            text="Content",
+        SendMessageSchema.model_validate(
+            {
+                "from": "admin@company.com",
+                "to": ["bad-email-format"],  # Missing @
+                "subject": "Test",
+                "text": "Content",
+            }
         )
     except ValidationError as e:
         print(f"✅ Caught expected error (Invalid email):")
@@ -70,7 +74,13 @@ def test_validation():
 
     print("\n--- 3. Testing Missing Content ---")
     try:
-        SendMessageSchema(from_="admin@company.com", to=["user@example.com"], subject="Empty body")
+        SendMessageSchema.model_validate(
+            {
+                "from": "admin@company.com",
+                "to": ["user@example.com"],
+                "subject": "Empty body",
+            }
+        )
     except ValidationError as e:
         print(f"✅ Caught expected error (Missing content):")
         print(e.json())
@@ -78,11 +88,13 @@ def test_validation():
     print("\n--- 4. Testing Custom Variables (v: and h:) ---")
     try:
         # Use custom_params instead of **kwargs to ensure security and validation
-        var_payload = SendMessageSchema(
-            from_="admin@company.com",
-            to=["user@example.com"],
-            text="Variables test",
-            custom_params={"v:my_var": "123", "h:X-Custom-Header": "Value"},
+        var_payload = SendMessageSchema.model_validate(
+            {
+                "from": "admin@company.com",
+                "to": ["user@example.com"],
+                "text": "Variables test",
+                "custom_params": {"v:my_var": "123", "h:X-Custom-Header": "Value"},
+            }
         )
         print("✅ Custom variables/headers accepted!")
         print(f"Flattened payload: {var_payload.to_mailgun_payload()}")

@@ -141,7 +141,15 @@ def send_marketing_campaign(api_key: str, domain: str):
     report = builder.check_deliverability()
 
     if not report["is_safe"]:
-        raise DeliverabilityError(score=report["score"], issues=report["issues"])
+        raw_score = report["score"]
+        raw_issues = report["issues"]
+        score: float = (
+            float(raw_score)
+            if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool)
+            else 0.0
+        )
+        issues: list[str] = list(raw_issues) if isinstance(raw_issues, list) else []
+        raise DeliverabilityError(score=score, issues=issues)
 
     logger.info("Template is safe. Proceeding to send...")
 

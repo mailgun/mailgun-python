@@ -13,11 +13,8 @@ import mailgun
 import mailgun.client
 import mailgun.endpoints
 from mailgun._httpx_compat import HAS_HTTPX2
-from mailgun.client import AsyncClient, Client
 from mailgun.config import Config
-from mailgun.endpoints import AsyncEndpoint, BaseEndpoint
 from mailgun.handlers import error_handler
-from mailgun.handlers.error_handler import DeliverabilityError, MailgunTimeoutError
 from mailgun.handlers.ip_pools_handler import handle_ippools
 from mailgun.handlers.ips_handler import handle_ips
 
@@ -29,7 +26,7 @@ class TestOptionalHttpx2:
     def test_sync_client_works_without_httpx2(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(mailgun.client, "httpx2", None)
         monkeypatch.setattr(mailgun.endpoints, "httpx2", None)
-        with Client(auth=("api", "key-test")) as client:
+        with mailgun.client.Client(auth=("api", "key-test")) as client:
             ep = client.domains
             assert ep is not None
 
@@ -39,7 +36,7 @@ class TestOptionalHttpx2:
     ) -> None:
         monkeypatch.setattr(mailgun.client, "httpx2", None)
         with pytest.raises(ImportError, match=r"mailgun\[async\]"):
-            AsyncClient(auth=("api", "key-test"))
+            mailgun.client.AsyncClient(auth=("api", "key-test"))
 
     def test_async_endpoint_raises_clear_error_without_httpx2(
         self,
@@ -47,7 +44,7 @@ class TestOptionalHttpx2:
     ) -> None:
         monkeypatch.setattr(mailgun.endpoints, "httpx2", None)
         with pytest.raises(ImportError, match=r"mailgun\[async\]"):
-            AsyncEndpoint(
+            mailgun.endpoints.AsyncEndpoint(
                 url={"base": "https://api.mailgun.net/v3/", "keys": ["domains"]},
                 headers={},
                 auth=("api", "key-test"),
@@ -55,8 +52,8 @@ class TestOptionalHttpx2:
 
     def test_handle_api_error_without_httpx2(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(mailgun.endpoints, "httpx2", None)
-        with pytest.raises(MailgunTimeoutError):
-            BaseEndpoint._handle_api_error(
+        with pytest.raises(error_handler.MailgunTimeoutError):
+            mailgun.endpoints.BaseEndpoint._handle_api_error(
                 requests.Timeout("timed out"),
                 "GET",
                 "https://api.mailgun.net/v3/domains",
@@ -65,9 +62,14 @@ class TestOptionalHttpx2:
 
 class TestExportsAndRouting:
     def test_deliverability_error_exported(self) -> None:
-        assert mailgun.DeliverabilityError is DeliverabilityError
+        assert mailgun.DeliverabilityError is error_handler.DeliverabilityError
         assert "DeliverabilityError" in mailgun.__all__
         assert "DeliverabilityError" in error_handler.__all__
+
+    def test_lazy_submodules_ext_and_examples_resolve(self) -> None:
+        for sub in ("ext", "examples"):
+            mod = getattr(mailgun, sub)
+            assert mod.__name__ == f"mailgun.{sub}"
 
     @pytest.mark.parametrize(
         ("key", "expected_base", "expected_keys"),
@@ -82,7 +84,11 @@ class TestExportsAndRouting:
             ("dynamic_pools_ips", "https://api.mailgun.net/v3/", ["dynamic_pools", "ips"]),
             ("ip_warmups_ips", "https://api.mailgun.net/v3/", ["ip_warmups", "ips"]),
             ("ip_whitelist_ips", "https://api.mailgun.net/v2/", ["ip_whitelist", "ips"]),
-            ("maverick_score_summary", "https://api.mailgun.net/v1/", ["maverick-score", "summary"]),
+            (
+                "maverick_score_summary",
+                "https://api.mailgun.net/v1/",
+                ["maverick-score", "summary"],
+            ),
         ],
     )
     def test_multiword_prefix_routes_do_not_misroute(
@@ -120,18 +126,25 @@ class TestExportsAndRouting:
         attr: str,
         expected_url: str,
     ) -> None:
-        with Client(auth=("api", "key-test")) as client:
+        with mailgun.client.Client(auth=("api", "key-test")) as client:
             ep = getattr(client, attr)
-            assert BaseEndpoint.build_url(ep._url, list_name="my_list") == expected_url
+            assert (
+                mailgun.endpoints.BaseEndpoint.build_url(ep._url, list_name="my_list")
+                == expected_url
+            )
 
     @patch("requests.Session.request")
     def test_addressparse_emits_deprecation_warning(self, mock_request: MagicMock) -> None:
         mock_request.return_value = MagicMock(status_code=200)
-        with Client(auth=("api", "key-test")) as client, warnings.catch_warnings(record=True) as w:
+        with (
+            mailgun.client.Client(auth=("api", "key-test")) as client,
+            warnings.catch_warnings(record=True) as w,
+        ):
             warnings.simplefilter("always")
             client.addressparse.get()
         assert any(
-            issubclass(item.category, DeprecationWarning) and "/v4/address/parse" in str(item.message)
+            issubclass(item.category, DeprecationWarning)
+            and "/v4/address/parse" in str(item.message)
             for item in w
         )
 

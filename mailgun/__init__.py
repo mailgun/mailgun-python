@@ -75,11 +75,14 @@ __all__ = [
 
 _SUBMODULE_LOADERS: dict[str, Callable[[], Any]] = {
     "mailgun._httpx_compat": lambda: importlib.import_module("mailgun._httpx_compat"),
+    "mailgun._json": lambda: importlib.import_module("mailgun._json"),
     "mailgun._version": lambda: importlib.import_module("mailgun._version"),
     "mailgun.builders": lambda: importlib.import_module("mailgun.builders"),
     "mailgun.client": lambda: importlib.import_module("mailgun.client"),
     "mailgun.config": lambda: importlib.import_module("mailgun.config"),
     "mailgun.endpoints": lambda: importlib.import_module("mailgun.endpoints"),
+    "mailgun.examples": lambda: importlib.import_module("mailgun.examples"),
+    "mailgun.ext": lambda: importlib.import_module("mailgun.ext"),
     "mailgun.filters": lambda: importlib.import_module("mailgun.filters"),
     "mailgun.handlers": lambda: importlib.import_module("mailgun.handlers"),
     "mailgun.handlers.error_handler": lambda: importlib.import_module(
@@ -95,10 +98,13 @@ _SUBMODULE_LOADERS: dict[str, Callable[[], Any]] = {
 
 _LAZY_SUBMODULES: frozenset[str] = frozenset(
     {
+        "_json",
         "builders",
         "client",
         "config",
         "endpoints",
+        "examples",
+        "ext",
         "filters",
         "handlers",
         "logger",
