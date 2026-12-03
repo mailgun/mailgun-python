@@ -62,6 +62,11 @@ def handle_templates(
     template_url = f"{domain_url}/{safe_template}"
 
     if "versions" not in kwargs:
+        if kwargs.get("copy"):
+            return f"{template_url}/copy"
+        if kwargs.get("new_template_name"):
+            safe_new_name = SecurityGuard.sanitize_path_segment(kwargs["new_template_name"])
+            return f"{template_url}/rename/{safe_new_name}"
         return template_url
 
     if not kwargs["versions"]:
@@ -69,12 +74,14 @@ def handle_templates(
 
     versions_url = f"{template_url}/versions"
 
-    if kwargs.get("tag"):
-        safe_tag = SecurityGuard.sanitize_path_segment(kwargs["tag"])
+    tag_val = kwargs.get("tag") or kwargs.get("version_name")
+    if tag_val:
+        safe_tag = SecurityGuard.sanitize_path_segment(tag_val)
 
         # Logic for template version copying
-        if kwargs.get("copy") and "new_tag" in kwargs:
-            safe_new_tag = SecurityGuard.sanitize_path_segment(kwargs["new_tag"])
+        new_tag_val = kwargs["new_tag"] if "new_tag" in kwargs else kwargs.get("new_version_name")
+        if kwargs.get("copy") and new_tag_val is not None:
+            safe_new_tag = SecurityGuard.sanitize_path_segment(new_tag_val)
             return f"{versions_url}/{safe_tag}/copy/{safe_new_tag}"
 
         return f"{versions_url}/{safe_tag}"

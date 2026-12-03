@@ -51,9 +51,58 @@ _EXACT_ROUTES: ExactRouteType = {
     "x509_status": ("v2", ("x509", "{domain}", "status")),
     "dkim_management_rotation": ("v1", ("dkim_management", "domains", "{domain}", "rotation")),
     "dkim_management_rotate": ("v1", ("dkim_management", "domains", "{domain}", "rotate")),
+    "domains_dkim_management_rotation": (
+        "v1",
+        ("dkim_management", "domains", "{domain}", "rotation"),
+    ),
+    "domains_dkim_management_rotate": ("v1", ("dkim_management", "domains", "{domain}", "rotate")),
     # Subaccounts
     "subaccount_ip_pools": ("v5", ("accounts", "subaccounts", "{subaccountId}", "ip_pools")),
     "subaccount_ip_pool": ("v5", ("accounts", "subaccounts", "{subaccountId}", "ip_pool")),
+    "subaccount_ip_pools_all": ("v5", ("accounts", "subaccounts", "ip_pools", "all")),
+    "accounts_subaccounts_ip_pools_all": ("v5", ("accounts", "subaccounts", "ip_pools", "all")),
+    "accounts_http_signing_key": ("v5", ("accounts", "http_signing_key")),
+    "accounts_resend_activation_email": ("v5", ("accounts", "resend_activation_email")),
+    "sandbox_auth_recipients": ("v5", ("sandbox", "auth_recipients")),
+    # V4 Domains & Authority Keys
+    "domains_v4": ("v4", ("domains",)),
+    "domains_v4_verify": ("v4", ("domains", "{domain}", "verify")),
+    "domains_authority_keys": ("v4", ("domains", "{authority_name}", "keys")),
+    # V1 & V3 Dynamic Pools
+    "dynamic_pools_v1_domains": ("v1", ("dynamic_pools", "domains")),
+    "dynamic_pools_domains_preview": ("v1", ("dynamic_pools", "domains", "{domain}", "preview")),
+    "dynamic_pools_domains_history": ("v1", ("dynamic_pools", "domains", "{domain}", "history")),
+    "dynamic_pools_domains_override": ("v1", ("dynamic_pools", "domains", "{domain}", "override")),
+    "dynamic_pools_history": ("v1", ("dynamic_pools", "history")),
+    "domains_dynamic_pools_assignable": ("v3", ("domains", "dynamic_pools", "assignable")),
+    "domains_all_dynamic_pools_enroll": ("v3", ("domains", "all", "dynamic_pools", "enroll")),
+    # V1 & V2 Thresholds & Alerts
+    "thresholds_v2_limits": ("v2", ("thresholds", "limits")),
+    "thresholds_v2_limits_primary": ("v2", ("thresholds", "limits-primary")),
+    "alerts_settings_webhooks_signing_key": (
+        "v1",
+        ("alerts", "settings", "webhooks", "signing_key"),
+    ),
+    # V3 IPs
+    "ips_ip_band": ("v3", ("ips", "{addr}", "ip_band")),
+    "ips_domain": ("v3", ("ips", "domain", "{domain}")),
+    # V1 InboxReady, Monitoring (HBLs), ReputationAnalytics, Inspect
+    "inboxready_ip_addresses": ("v1", ("inboxready", "ip_addresses")),
+    "monitoring_hbls": ("v1", ("monitoring", "hbls")),
+    "monitoring_hbls_events": ("v1", ("monitoring", "hbls", "events")),
+    "reputationanalytics_gpt_domains_list": ("v1", ("reputationanalytics", "gpt", "domains_list")),
+    "inspect_links_html_validate": ("v1", ("inspect", "links", "html-validate")),
+    "inspect_images_html_validate": ("v1", ("inspect", "images", "html-validate")),
+    # V4 Inbox Placement Filters
+    "inbox_seedlists_filters": ("v4", ("inbox", "seedlists", "_filters")),
+    "inbox_results_filters": ("v4", ("inbox", "results", "_filters")),
+    # V3 Address Validation
+    "address_v3_validate": ("v3", ("address", "validate")),
+    "address_v3_private_validate": ("v3", ("address", "private", "validate")),
+    "address_v3_parse": ("v3", ("address", "parse")),
+    "address_v3_private_parse": ("v3", ("address", "private", "parse")),
+    "address_v3_public_threshold": ("v3", ("address", "public", "threshold")),
+    "address_v3_platform_threshold": ("v3", ("address", "platform", "threshold")),
 }
 
 EXACT_ROUTES: Final = MappingProxyType(_EXACT_ROUTES)
@@ -69,6 +118,7 @@ _PREFIX_ROUTES: PrefixRoutesType = {
     "credentials": ("v3", "domains", None),
     "domains": ("v3", "domains", None),
     "dynamic_pools": ("v3", "", None),
+    "dynamic_pools_v1": ("v1", "", "dynamic_pools"),
     "envelopes": ("v3", "", None),
     "events": ("v3", "", None),
     "forwards": ("v3", "", None),
@@ -96,6 +146,7 @@ _PREFIX_ROUTES: PrefixRoutesType = {
     # Alerts & Thresholds
     "alerts": ("v1", "", None),
     "thresholds": ("v1", "", None),
+    "thresholds_v2": ("v2", "", "thresholds"),
     # Keys & Security
     "keys": ("v1", "", None),
     # Validation Service
@@ -147,6 +198,7 @@ _DOMAIN_ENDPOINTS: DomainsEndpointsType = {
         "mailboxes",
         "messages",
         "open",
+        "pool",
         "routes",
         "sending_queues",
         "stats",

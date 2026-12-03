@@ -40,6 +40,10 @@ def handle_ippools(
         pool_url = f"{base_url}/{safe_pool}"
         if "ips.json" in final_keys:
             return pool_url
+        if kwargs.get("delegate"):
+            return f"{pool_url}/delegate"
+        if kwargs.get("domains"):
+            return f"{pool_url}/domains"
         if "ip" in kwargs:
             safe_ip = SecurityGuard.sanitize_path_segment(kwargs["ip"])
             return f"{pool_url}/ips/{safe_ip}"

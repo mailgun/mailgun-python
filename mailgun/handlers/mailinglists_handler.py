@@ -31,13 +31,21 @@ def handle_lists(
     final_keys = build_path_from_keys(url.get("keys", []))
     base = str(url["base"]).rstrip("/")
 
-    if "address" not in kwargs:
-        return f"{base}{final_keys}"
-
-    safe_addr = SecurityGuard.sanitize_path_segment(kwargs["address"])
+    addr_val = kwargs.get("address") if "address" in kwargs else kwargs.get("list_address")
 
     if "validate" in kwargs:
-        return f"{base}{final_keys}/{safe_addr}/validate"
+        list_target = kwargs.get("list_id", addr_val)
+        if list_target is not None:
+            safe_target = SecurityGuard.sanitize_path_segment(list_target)
+            return f"{base}/lists/{safe_target}/validate"
+
+    if addr_val is None:
+        return f"{base}{final_keys}"
+
+    safe_addr = SecurityGuard.sanitize_path_segment(addr_val)
+
+    if kwargs.get("csv"):
+        return f"{base}/lists/{safe_addr}/members.csv"
 
     if "multiple" in kwargs and kwargs.get("multiple"):
         return f"{base}/lists/{safe_addr}/members.json"
