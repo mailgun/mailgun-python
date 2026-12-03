@@ -123,8 +123,8 @@ def test_specs_dir_mode_detects_uncovered_path(
 
 
 @pytest.mark.skipif(
-    not REAL_SPECS_DIR.is_dir(),
-    reason="Local OpenAPI specs directory not present in remote CI",
+    not all((REAL_SPECS_DIR / name).is_file() for name in parity.SPEC_FILENAMES),
+    reason="Complete local OpenAPI spec corpus not present",
 )
 def test_real_specs_dir_265_paths_411_ops(capsys: pytest.CaptureFixture[str]) -> None:
     exit_code = parity.main(["--specs-dir", str(REAL_SPECS_DIR), "--json"])
