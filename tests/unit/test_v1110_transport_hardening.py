@@ -404,6 +404,7 @@ class TestEndpointRetryAndStreamRewind:
             url={"base": "https://api.mailgun.net/v3/", "keys": ["domains"]},
             headers={"User-agent": "test"},
             auth=None,
+            client=MagicMock(spec=httpx2.AsyncClient),
             dry_run=True,
         )
         async_res = await async_ep.patch(data={"spam_action": "tag"}, domain="example.com")
