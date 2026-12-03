@@ -1,7 +1,18 @@
-import pytest
-from pydantic import ValidationError
+from __future__ import annotations
 
-from mailgun.ext.pydantic.models import SendMessageSchema
+from typing import TYPE_CHECKING
+
+import pytest
+
+
+pydantic = pytest.importorskip("pydantic")
+
+if TYPE_CHECKING:
+    from pydantic import ValidationError
+else:
+    ValidationError = pydantic.ValidationError
+
+from mailgun.ext.pydantic.models import SendMessageSchema  # noqa: E402
 
 
 class TestPydanticMessageSchema:

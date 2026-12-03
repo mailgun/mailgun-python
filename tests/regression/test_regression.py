@@ -7,11 +7,9 @@ from typing import Any
 import httpx2
 import pytest
 import requests
-from pydantic import ValidationError
 
 from mailgun.builders import MailgunMessageBuilder
 from mailgun.client import AsyncClient, Client, Config
-from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.filters import RedactingFilter
 from mailgun.handlers.email_validation_handler import handle_address_validate
 from mailgun.handlers.error_handler import ApiError
@@ -612,8 +610,11 @@ class TestuzzCrash:
 
     def test_send_message_schema_rejects_crlf_in_subject(self) -> None:
         """Ensure CRLF characters in subject are rejected (CWE-113)."""
+        pydantic_mod = pytest.importorskip("pydantic")
+        from mailgun.ext.pydantic.models import SendMessageSchema
+
         malicious_subject = "Test Subject\nBcc: evil@attacker.com"
-        with pytest.raises(ValidationError) as exc_info:
+        with pytest.raises(pydantic_mod.ValidationError) as exc_info:
             SendMessageSchema(
                 to="user@example.com",
                 from_="sender@example.com",
