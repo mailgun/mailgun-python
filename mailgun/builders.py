@@ -74,7 +74,7 @@ class ChunkedStreamer:
         if self._eof:
             return b""
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
 
         chunk = self._file.read(size)
 
@@ -99,7 +99,7 @@ class ChunkedStreamer:
         """
         self._eof = False
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
         return self._file.seek(offset, whence)
 
     def tell(self) -> int:
@@ -121,7 +121,7 @@ class ChunkedStreamer:
         try:
             # Sync the iterator with the class-level _file descriptor
             if self._file is None:
-                self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+                self._file = SecurityGuard.open_safe_file(self._file_path)
 
             while True:
                 chunk = self._file.read(self.chunk_size)
@@ -142,7 +142,7 @@ class ChunkedStreamer:
         try:
             if self._file is None:
                 # Offload the blocking open() call to a thread pool
-                self._file = await asyncio.to_thread(Path(self._file_path).open, "rb")
+                self._file = await asyncio.to_thread(SecurityGuard.open_safe_file, self._file_path)
 
             while True:
                 # Offload the blocking read() call to a thread pool

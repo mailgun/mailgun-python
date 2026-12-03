@@ -1,9 +1,12 @@
 import contextlib
+import errno
+import functools
 import hashlib
 import hmac
-import json
 import math
+import os
 import re
+import socket
 import ssl
 import sys
 import tempfile
@@ -11,11 +14,13 @@ import time
 import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Final, TypedDict
+from typing import Any, BinaryIO, Final, TypedDict, cast
 from urllib.parse import quote, unquote, urlparse
 
 from requests.adapters import HTTPAdapter  # pyright: ignore[reportMissingModuleSource]
+from urllib3.connection import HTTPConnection
 
+from mailgun._json import dumps as json_dumps
 from mailgun.logger import get_logger
 from mailgun.types import TimeoutType
 
@@ -39,6 +44,34 @@ ALLOWED_SUFFIXES: Final = (".mailgun.net", ".mailgun.org", ".mailgun.com")
 ALLOWED_SCHEMES: Final = frozenset({"https", "http"})
 
 
+@functools.lru_cache(maxsize=4)
+def _create_tls_context() -> ssl.SSLContext:
+    """Create and cache a hardened SSL context enforcing TLS 1.2+.
+
+    Returns:
+        ssl.SSLContext: Cached hardened SSL context.
+    """
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
+def _default_socket_options() -> list[tuple[int, int, int]]:
+    """Build socket options including TCP keep-alive when supported by the OS.
+
+    Returns:
+        list[tuple[int, int, int]]: Socket options list for urllib3 connections.
+    """
+    opts: list[tuple[int, int, int]] = list(
+        getattr(HTTPConnection, "default_socket_options", []),
+    )
+    if hasattr(socket, "SO_KEEPALIVE"):
+        keepalive_opt = (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if keepalive_opt not in opts:
+            opts.append(keepalive_opt)
+    return opts
+
+
 class SecureHTTPAdapter(HTTPAdapter):
     """Enforce Minimum TLS 1.2+ Protocol Context (MITM & Downgrade Prevention).
 
@@ -47,32 +80,33 @@ class SecureHTTPAdapter(HTTPAdapter):
 
     @staticmethod
     def _get_secure_ssl_context() -> ssl.SSLContext:
-        """Create and return a hardened SSL context enforcing TLS 1.2+.
+        """Create and return a cached hardened SSL context enforcing TLS 1.2+.
 
         Returns:
             ssl.SSLContext: A hardened SSL context.
         """
-        context = ssl.create_default_context()
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        return context
+        return _create_tls_context()
 
     def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
-        """Initialize the pool manager with a secure TLS context."""
+        """Initialize the pool manager with a secure TLS context and TCP keep-alive."""
         kwargs["ssl_context"] = self._get_secure_ssl_context()
-        # HTTPAdapter lacks strict static types for this internal method.
-        super().init_poolmanager(*args, **kwargs)  # type: ignore[no-untyped-call]
+        kwargs.setdefault("socket_options", _default_socket_options())
+        super_obj: Any = super()
+        super_obj.init_poolmanager(*args, **kwargs)
 
     def proxy_manager_for(self, proxy: str, **proxy_kwargs: Any) -> Any:
-        """Ensure proxy connections also strictly enforce TLS 1.2+.
+        """Ensure proxy connections also strictly enforce TLS 1.2+ and TCP keep-alive.
 
         Returns:
             Any: The proxy manager instance.
         """
         proxy_kwargs["ssl_context"] = self._get_secure_ssl_context()
-        return super().proxy_manager_for(proxy, **proxy_kwargs)  # type: ignore[no-untyped-call]
+        proxy_kwargs.setdefault("socket_options", _default_socket_options())
+        super_obj: Any = super()
+        return cast("Any", super_obj.proxy_manager_for(proxy, **proxy_kwargs))
 
 
-class SecretAuth(tuple):  # type: ignore[type-arg]
+class SecretAuth(tuple[str, str]):
     """OWASP: Obfuscate credentials in memory dumps and tracebacks."""
 
     __slots__ = ()  # DX & Performance: Prevent __dict__ creation to optimize memory usage.
@@ -88,6 +122,8 @@ class SecurityGuard:
     This class isolates all Zero-Trust guardrails, enforcing SRP and making it
     easy to extract into a dedicated security module in future releases.
     """
+
+    __slots__ = ()
 
     ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset({"https", "http"})
     ALLOWED_HTTP_METHODS: Final[frozenset[str]] = frozenset(
@@ -712,6 +748,47 @@ class SecurityGuard:
             msg = f"Invalid domain name encoding: {domain}"
             raise ValueError(msg) from e
 
+    @staticmethod
+    def open_safe_file(path: str | os.PathLike[str]) -> BinaryIO:
+        """Open a local file safely without following symlinks (CWE-59).
+
+        Uses ``os.O_NOFOLLOW`` when available to prevent symlink TOCTOU traversal,
+        falling back cleanly on virtual filesystems (e.g. ``pyfakefs``) that raise
+        ``ENOSYS`` or ``NotImplementedError`` while still rejecting symlinks.
+
+        Returns:
+            BinaryIO: Opened read-only binary file handle.
+
+        Raises:
+            ValueError: If *path* is a symlink or triggers ``ELOOP``.
+            OSError: If opening the underlying file descriptor fails.
+        """
+        path_obj = Path(path)
+        if path_obj.is_symlink():
+            msg = f"Security Alert (CWE-59): Symlink traversal forbidden: {path}"
+            raise ValueError(msg)
+
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path_obj, flags)
+        except OSError as err:
+            if err.errno == errno.ELOOP:
+                msg = f"Security Alert (CWE-59): Symlink traversal forbidden: {path}"
+                raise ValueError(msg) from err
+            if err.errno == errno.ENOSYS and hasattr(os, "O_NOFOLLOW"):
+                if path_obj.is_symlink():
+                    msg = f"Security Alert (CWE-59): Symlink traversal forbidden: {path}"
+                    raise ValueError(msg) from err
+                fd = os.open(path_obj, os.O_RDONLY)
+            else:
+                raise
+        except NotImplementedError:
+            if path_obj.is_symlink():
+                msg = f"Security Alert (CWE-59): Symlink traversal forbidden: {path}"
+                raise ValueError(msg) from None
+            return path_obj.open("rb")
+        return os.fdopen(fd, "rb")
+
 
 class SpamReport(TypedDict):
     """Schema for the local deliverability check report."""
@@ -853,14 +930,22 @@ class IdempotencyGuard:
             return "[MaxDepth]"
 
         if isinstance(data, dict):
-            seen.add(id(data))
-            return {
-                str(k): IdempotencyGuard._deep_sanitize(v, depth + 1, seen.copy())
-                for k, v in data.items()
-            }
+            obj_id = id(data)
+            seen.add(obj_id)
+            try:
+                return {
+                    str(k): IdempotencyGuard._deep_sanitize(v, depth + 1, seen)
+                    for k, v in data.items()
+                }
+            finally:
+                seen.discard(obj_id)
         if isinstance(data, (list, tuple, set)):
-            seen.add(id(data))
-            return [IdempotencyGuard._deep_sanitize(item, depth + 1, seen.copy()) for item in data]
+            obj_id = id(data)
+            seen.add(obj_id)
+            try:
+                return [IdempotencyGuard._deep_sanitize(item, depth + 1, seen) for item in data]
+            finally:
+                seen.discard(obj_id)
         return data
 
     @staticmethod
@@ -938,5 +1023,5 @@ class IdempotencyGuard:
             fingerprint_data["files"] = [cls._fingerprint_file_item(item) for item in files]
 
         safe_data = cls._deep_sanitize(fingerprint_data)
-        serialized = json.dumps(safe_data, sort_keys=True, default=str)
+        serialized = json_dumps(safe_data, sort_keys=True, default=str)
         return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

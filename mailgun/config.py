@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import math
 import random
 import sys
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from functools import lru_cache
 from types import MappingProxyType
@@ -92,7 +95,15 @@ class APIVersion(StrEnum):
 class RetryPolicy:
     """Deterministic exponential backoff engine."""
 
-    __slots__ = ("base_delay", "max_delay", "max_retries", "respect_retry_after")
+    _MAX_RETRIES_CAP: Final[int] = 20
+
+    __slots__ = (
+        "base_delay",
+        "max_delay",
+        "max_retries",
+        "max_retry_after",
+        "respect_retry_after",
+    )
 
     def __init__(
         self,
@@ -101,19 +112,68 @@ class RetryPolicy:
         max_delay: float = 10.0,
         *,
         respect_retry_after: bool = True,
+        max_retry_after: float = 60.0,
     ) -> None:
         """Initialize the RetryPolicy engine.
 
         Args:
-            max_retries: The maximum number of retry attempts.
+            max_retries: The maximum number of retry attempts (0..20; >20 clamped to 20).
             base_delay: The base multiplier for exponential backoff in seconds.
             max_delay: The absolute maximum delay cap in seconds.
-            respect_retry_after: Whether to parse and respect 429 Retry-After headers.
+            respect_retry_after: Whether to parse and respect Retry-After headers.
+            max_retry_after: Maximum delay cap in seconds when honoring Retry-After.
+
+        Raises:
+            ValueError: If ``max_retries`` or ``max_retry_after`` is negative.
         """
+        if max_retries < 0:
+            msg = "max_retries must be non-negative."
+            raise ValueError(msg)
+        if max_retry_after < 0:
+            msg = "max_retry_after must be non-negative."
+            raise ValueError(msg)
+        max_retries = min(max_retries, self._MAX_RETRIES_CAP)
+
         self.max_retries: Final = max_retries
         self.base_delay: Final = base_delay
         self.max_delay: Final = max_delay
         self.respect_retry_after: Final = respect_retry_after
+        self.max_retry_after: Final = float(max_retry_after)
+
+    def parse_retry_after(self, header_value: str | None) -> float | None:
+        """Parse a numeric or HTTP-date ``Retry-After`` header, clamped to ``[0, max_retry_after]``.
+
+        Args:
+            header_value: Raw ``Retry-After`` header string, or None.
+
+        Returns:
+            Clamped delay in seconds, or None if missing or unparsable.
+        """
+        if header_value is None:
+            return None
+        raw = str(header_value).strip()
+        if not raw:
+            return None
+
+        try:
+            seconds = float(raw)
+        except ValueError:
+            pass
+        else:
+            if math.isnan(seconds) or math.isinf(seconds):
+                return None
+            return min(max(0.0, seconds), self.max_retry_after)
+
+        try:
+            dt = parsedate_to_datetime(raw)
+        except (TypeError, ValueError):
+            return None
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        delta = (dt - datetime.now(UTC)).total_seconds()
+        return min(max(0.0, delta), self.max_retry_after)
 
     def calculate_delay(self, attempt: int) -> float:
         """Calculates exponential backoff with random jitter to prevent collisions.
@@ -134,7 +194,7 @@ class Config:
     Using a data-driven routing approach.
     """
 
-    __slots__ = ("_baked_urls", "api_url", "dry_run", "ex_handler", "retry_policy")
+    __slots__ = ("_baked_urls", "api_url", "dry_run", "ex_handler", "retry_policy", "user_agent")
 
     DEFAULT_API_URL: Final[str] = "https://api.mailgun.net"
     USER_AGENT: Final[str] = f"mailgun-api-python/{__version__}"
@@ -169,17 +229,28 @@ class Config:
         *,
         dry_run: bool = False,
         retry_policy: RetryPolicy | None = None,
+        user_agent: str | None = None,
     ) -> None:
         """Initialize the configuration engine.
 
         Args:
             api_url: Optional custom base URL for the Mailgun API.
             dry_run: Prevents network execution and intercepts requests locally.
+            retry_policy: Optional custom RetryPolicy instance.
+            user_agent: Optional custom User-Agent prefix validated against header injection.
         """
         self.ex_handler: bool = True
 
         self.dry_run: bool = dry_run
         self.retry_policy: RetryPolicy = retry_policy or RetryPolicy()
+
+        clean_ua: str | None = None
+        if user_agent is not None:
+            stripped_ua = str(user_agent).strip()
+            if stripped_ua:
+                SecurityGuard.sanitize_headers({"User-Agent": stripped_ua})
+                clean_ua = stripped_ua
+        self.user_agent: str | None = clean_ua
 
         base_url_input: str = api_url or self.DEFAULT_API_URL
         self.api_url: str = self._normalize_api_url(base_url_input)
@@ -326,6 +397,8 @@ class Config:
         # Prepare headers
         headers_map = self._HEADERS_JSON if requires_json_headers else self._HEADERS_BASE
         headers = dict(headers_map)
+        if self.user_agent:
+            headers["User-agent"] = f"{self.user_agent} {self.USER_AGENT}"
 
         # Reconstruct result
         if route_data.get("type") == "domain":

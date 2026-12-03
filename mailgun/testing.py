@@ -306,6 +306,10 @@ class MockMailgunClient:
     default_status: int = 200
     queued_responses: list[MockResponse] = field(default_factory=list)
     route_responses: dict[str | tuple[str, str], MockResponse] = field(default_factory=dict)
+    auth: tuple[str, str] | None = field(default=None, kw_only=True)
+    trust_env: bool = field(default=False, kw_only=True)
+    user_agent: str | None = field(default=None, kw_only=True)
+    warn_unclosed: bool = field(default=True, kw_only=True)
 
     def enqueue_response(
         self,

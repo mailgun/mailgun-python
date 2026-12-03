@@ -2,19 +2,19 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-import json
 import sys
 import time
 import warnings
 from functools import lru_cache
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 from urllib.parse import parse_qs, urlparse
 
 import requests  # pyright: ignore[reportMissingModuleSource]
 from requests.models import Response  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun import routes
+from mailgun._json import dumps as json_dumps
 from mailgun.config import RetryPolicy
 from mailgun.handlers.error_handler import ApiError, MailgunTimeoutError
 from mailgun.logger import get_logger
@@ -111,7 +111,7 @@ def _load_handler(endpoint_key: str) -> Callable[..., str]:
         endpoint_key,
         ("mailgun.handlers.default_handler", "handle_default"),
     )
-    return getattr(importlib.import_module(module_name), attr_name)
+    return cast("Callable[..., str]", getattr(importlib.import_module(module_name), attr_name))
 
 
 class BaseEndpoint:
@@ -165,6 +165,93 @@ class BaseEndpoint:
                 break
 
     @staticmethod
+    def _iter_file_streams(files: Any) -> list[Any]:
+        """Extract file-like stream objects from ``files`` list/tuple/dict payloads.
+
+        Returns:
+            list[Any]: Extracted stream objects (excluding raw bytes/str payloads).
+        """
+        if not files:
+            return []
+        entries = (
+            list(files.values())
+            if isinstance(files, dict)
+            else (
+                [
+                    item[1] if isinstance(item, (tuple, list)) and len(item) >= 2 else item  # noqa: PLR2004
+                    for item in files
+                ]
+                if isinstance(files, (list, tuple))
+                else [files]
+            )
+        )
+        streams: list[Any] = []
+        for entry in entries:
+            obj = (
+                entry[1]
+                if isinstance(entry, (tuple, list)) and len(entry) >= 2  # noqa: PLR2004
+                else entry
+            )
+            if obj is not None and not isinstance(obj, (bytes, bytearray, str)):
+                streams.append(obj)
+        return streams
+
+    @classmethod
+    def _snapshot_stream_offsets(cls, files: Any) -> list[tuple[Any, int]]:
+        """Record ``(stream_obj, offset)`` for seekable file-like objects in ``files``.
+
+        Returns:
+            list[tuple[Any, int]]: Snapshotted ``(stream_obj, offset)`` pairs.
+        """
+        snapshots: list[tuple[Any, int]] = []
+        for stream_obj in cls._iter_file_streams(files):
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                offset = stream_obj.tell() if hasattr(stream_obj, "tell") else 0
+                snapshots.append((stream_obj, int(offset)))
+                continue
+            seekable_fn = getattr(stream_obj, "seekable", None)
+            if callable(seekable_fn) and not seekable_fn():
+                continue
+            tell_fn: Any = getattr(stream_obj, "tell", None)
+            seek_fn: Any = getattr(stream_obj, "seek", None)
+            if callable(tell_fn) and callable(seek_fn):
+                try:
+                    pos: Any = tell_fn()
+                    snapshots.append((stream_obj, int(pos)))
+                except (OSError, ValueError):
+                    continue
+        return snapshots
+
+    @classmethod
+    def _has_unseekable_stream(cls, files: Any) -> bool:
+        """Return True if ``files`` contains a readable stream that cannot be rewound."""
+        for stream_obj in cls._iter_file_streams(files):
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                continue
+            if not hasattr(stream_obj, "read"):
+                continue
+            seekable_fn = getattr(stream_obj, "seekable", None)
+            if callable(seekable_fn) and not seekable_fn():
+                return True
+            if not (
+                callable(getattr(stream_obj, "seek", None))
+                and callable(getattr(stream_obj, "tell", None))
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _rewind_streams(snapshots: list[tuple[Any, int]]) -> None:
+        """Rewind snapshotted file streams back to their recorded offsets."""
+        for stream_obj, offset in snapshots:
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                stream_obj.close()
+                if offset and hasattr(stream_obj, "seek"):
+                    stream_obj.seek(offset)
+            elif hasattr(stream_obj, "seek"):
+                stream_obj.seek(offset)
+
+    @staticmethod
     def _reset_stream_pointers(files: Any) -> None:
         """Ensure the idempotency of file generators and buffers during retries."""
         if not isinstance(files, list):
@@ -207,7 +294,7 @@ class BaseEndpoint:
         )
 
         if is_json_request and data is not None and not isinstance(data, (str, bytes)):
-            data = json.dumps(data, separators=(",", ":"), default=str)
+            data = json_dumps(data, default=str)
 
         return data, working_headers
 
@@ -382,17 +469,21 @@ class BaseEndpoint:
         response: Any,
         attempt: int,
     ) -> float:
-        """Compute retry delay respecting Retry-After on HTTP 429 responses.
+        """Compute retry delay respecting Retry-After on HTTP 429 and 503 responses.
 
         Returns:
             float: Delay duration in seconds before the next retry attempt.
         """
         delay = policy.calculate_delay(attempt)
-        if status_code == HTTPStatus.TOO_MANY_REQUESTS and policy.respect_retry_after:
+        if (
+            status_code in {HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE}
+            and policy.respect_retry_after
+        ):
             headers = getattr(response, "headers", None)
             retry_after = headers.get("Retry-After") if headers is not None else None
-            if retry_after and str(retry_after).isdigit():
-                delay = min(float(retry_after), policy.max_delay)
+            parsed = policy.parse_retry_after(retry_after)
+            if parsed is not None:
+                return parsed
         return delay
 
     @staticmethod
@@ -518,9 +609,13 @@ class Endpoint(BaseEndpoint):
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
         logger.debug("Sending Request: %s %s", safe_method.upper(), safe_url_for_log)
 
+        stream_snapshots = self._snapshot_stream_offsets(files)
+        has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
         for attempt in range(max_attempts):
+            if attempt > 0:
+                self._rewind_streams(stream_snapshots)
             try:
                 response = req_method(
                     target_url,
@@ -539,7 +634,7 @@ class Endpoint(BaseEndpoint):
                 status_code = getattr(response, "status_code", 200)
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
-                if is_transient_error and attempt < max_attempts - 1:
+                if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
 
                     logger.warning(
@@ -550,7 +645,6 @@ class Endpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-                    self._reset_stream_pointers(files)
                     time.sleep(delay)
                     continue
 
@@ -572,7 +666,7 @@ class Endpoint(BaseEndpoint):
                 ):
                     self._handle_api_error(e, safe_method, target_url)
 
-                if attempt < max_attempts - 1:
+                if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
 
                     logger.warning(
@@ -581,8 +675,6 @@ class Endpoint(BaseEndpoint):
                         delay,
                         safe_url_for_log,
                     )
-
-                    self._reset_stream_pointers(files)
 
                     time.sleep(delay)
 
@@ -959,16 +1051,20 @@ class AsyncEndpoint(BaseEndpoint):
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
         logger.debug("Sending Async Request: %s %s", safe_method.upper(), safe_url_for_log)
 
+        stream_snapshots = self._snapshot_stream_offsets(files)
+        has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
         for attempt in range(max_attempts):
+            if attempt > 0:
+                self._rewind_streams(stream_snapshots)
             try:
                 response = await self._client.request(**request_kwargs)
 
                 status_code = getattr(response, "status_code", 200)
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
-                if is_transient_error and attempt < max_attempts - 1:
+                if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
 
                     logger.warning(
@@ -979,7 +1075,6 @@ class AsyncEndpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-                    self._reset_stream_pointers(files)
                     await asyncio.sleep(delay)
                     continue
 
@@ -992,7 +1087,7 @@ class AsyncEndpoint(BaseEndpoint):
                 if isinstance(e, (httpx2.UnsupportedProtocol, httpx2.DecodingError)):
                     self._handle_api_error(e, safe_method, target_url)
 
-                if attempt < max_attempts - 1:
+                if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
 
                     logger.warning(
@@ -1003,8 +1098,6 @@ class AsyncEndpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-
-                    self._reset_stream_pointers(files)
 
                     await asyncio.sleep(delay)
 
