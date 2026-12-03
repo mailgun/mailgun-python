@@ -155,10 +155,12 @@ class TestSecurityHardening:
             return real_os_open(path, flags)
 
         with (
+            patch("mailgun.security.os.O_NOFOLLOW", 0x20000, create=True),
             patch("mailgun.security.os.open", side_effect=_enosys_then_open),
             SecurityGuard.open_safe_file(real_file) as handle,
         ):
             assert handle.read() == b"fallback-ok"
+            assert calls["n"] == 2
 
     def test_chunked_streamer_uses_open_safe_file(self, tmp_path: Path) -> None:
         target = tmp_path / "doc.bin"
