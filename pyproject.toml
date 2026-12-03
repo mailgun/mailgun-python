@@ -101,9 +101,8 @@ optional-dependencies.tests = [
   "codecov>=2.0.16",
   "coverage>=4.5.4",
   "httpx2 >=2.7.0",
-    "hypothesis",
-  # For a Private key PEM file generated in PKCS1 format.
-  "openssl",
+  "hypothesis",
+  "pydantic>=2.13.4",
   # tests
   "pytest>=9.0.3",
   "pytest-asyncio",
