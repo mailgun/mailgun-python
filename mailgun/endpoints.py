@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import sys
 import time
 import warnings
 from functools import lru_cache
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import parse_qs, urlparse
 
 import requests  # pyright: ignore[reportMissingModuleSource]
@@ -63,55 +62,193 @@ def build_path_from_keys(keys: Iterable[str]) -> str:
     )
 
 
-_HANDLER_REGISTRY: Final[dict[str, tuple[str, str]]] = {
-    "domains": ("mailgun.handlers.domains_handler", "handle_domains"),
-    "dkim_authority": ("mailgun.handlers.domains_handler", "handle_domains"),
-    "dkim_selector": ("mailgun.handlers.domains_handler", "handle_domains"),
-    "web_prefix": ("mailgun.handlers.domains_handler", "handle_domains"),
-    "domainlist": ("mailgun.handlers.domains_handler", "handle_domainlist"),
-    "dkim": ("mailgun.handlers.domains_handler", "handle_dkimkeys"),
-    "sending_queues": ("mailgun.handlers.domains_handler", "handle_sending_queues"),
-    "mailboxes": ("mailgun.handlers.domains_handler", "handle_mailboxes_credentials"),
-    "webhooks": ("mailgun.handlers.domains_handler", "handle_webhooks"),
-    "bounces": ("mailgun.handlers.suppressions_handler", "handle_bounces"),
-    "unsubscribes": ("mailgun.handlers.suppressions_handler", "handle_unsubscribes"),
-    "whitelists": ("mailgun.handlers.suppressions_handler", "handle_whitelists"),
-    "complaints": ("mailgun.handlers.suppressions_handler", "handle_complaints"),
-    "resendmessage": ("mailgun.handlers.messages_handler", "handle_resend_message"),
-    "ips": ("mailgun.handlers.ips_handler", "handle_ips"),
-    "ip_pools": ("mailgun.handlers.ip_pools_handler", "handle_ippools"),
-    "tags": ("mailgun.handlers.tags_handler", "handle_tags"),
-    "routes": ("mailgun.handlers.routes_handler", "handle_routes"),
-    "lists": ("mailgun.handlers.mailinglists_handler", "handle_lists"),
-    "templates": ("mailgun.handlers.templates_handler", "handle_templates"),
-    "address": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
-    "addressvalidate": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
-    "address_bulk": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
-    "address_preview": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
-    "address_validate": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
-    "inbox": ("mailgun.handlers.inbox_placement_handler", "handle_inbox"),
-    "analytics": ("mailgun.handlers.metrics_handler", "handle_metrics"),
-    "bounce-classification": (
-        "mailgun.handlers.bounce_classification_handler",
-        "handle_bounce_classification",
-    ),
-    "users": ("mailgun.handlers.users_handler", "handle_users"),
-    "keys": ("mailgun.handlers.keys_handler", "handle_keys"),
+def _lazy_domains() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_domains
+
+    return handle_domains
+
+
+def _lazy_domainlist() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_domainlist
+
+    return handle_domainlist
+
+
+def _lazy_dkimkeys() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_dkimkeys
+
+    return handle_dkimkeys
+
+
+def _lazy_sending_queues() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_sending_queues
+
+    return handle_sending_queues
+
+
+def _lazy_mailboxes_credentials() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_mailboxes_credentials
+
+    return handle_mailboxes_credentials
+
+
+def _lazy_webhooks() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_webhooks
+
+    return handle_webhooks
+
+
+def _lazy_bounces() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_bounces
+
+    return handle_bounces
+
+
+def _lazy_unsubscribes() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_unsubscribes
+
+    return handle_unsubscribes
+
+
+def _lazy_whitelists() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_whitelists
+
+    return handle_whitelists
+
+
+def _lazy_complaints() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_complaints
+
+    return handle_complaints
+
+
+def _lazy_resend_message() -> Callable[..., str]:
+    from mailgun.handlers.messages_handler import handle_resend_message
+
+    return handle_resend_message
+
+
+def _lazy_ips() -> Callable[..., str]:
+    from mailgun.handlers.ips_handler import handle_ips
+
+    return handle_ips
+
+
+def _lazy_ippools() -> Callable[..., str]:
+    from mailgun.handlers.ip_pools_handler import handle_ippools
+
+    return handle_ippools
+
+
+def _lazy_tags() -> Callable[..., str]:
+    from mailgun.handlers.tags_handler import handle_tags
+
+    return handle_tags
+
+
+def _lazy_routes() -> Callable[..., str]:
+    from mailgun.handlers.routes_handler import handle_routes
+
+    return handle_routes
+
+
+def _lazy_lists() -> Callable[..., str]:
+    from mailgun.handlers.mailinglists_handler import handle_lists
+
+    return handle_lists
+
+
+def _lazy_templates() -> Callable[..., str]:
+    from mailgun.handlers.templates_handler import handle_templates
+
+    return handle_templates
+
+
+def _lazy_address_validate() -> Callable[..., str]:
+    from mailgun.handlers.email_validation_handler import handle_address_validate
+
+    return handle_address_validate
+
+
+def _lazy_inbox() -> Callable[..., str]:
+    from mailgun.handlers.inbox_placement_handler import handle_inbox
+
+    return handle_inbox
+
+
+def _lazy_metrics() -> Callable[..., str]:
+    from mailgun.handlers.metrics_handler import handle_metrics
+
+    return handle_metrics
+
+
+def _lazy_bounce_classification() -> Callable[..., str]:
+    from mailgun.handlers.bounce_classification_handler import handle_bounce_classification
+
+    return handle_bounce_classification
+
+
+def _lazy_users() -> Callable[..., str]:
+    from mailgun.handlers.users_handler import handle_users
+
+    return handle_users
+
+
+def _lazy_keys() -> Callable[..., str]:
+    from mailgun.handlers.keys_handler import handle_keys
+
+    return handle_keys
+
+
+def _lazy_default() -> Callable[..., str]:
+    from mailgun.handlers.default_handler import handle_default
+
+    return handle_default
+
+
+_HANDLER_LOADERS: Final[dict[str, Callable[[], Callable[..., str]]]] = {
+    "domains": _lazy_domains,
+    "dkim_authority": _lazy_domains,
+    "dkim_selector": _lazy_domains,
+    "web_prefix": _lazy_domains,
+    "domainlist": _lazy_domainlist,
+    "dkim": _lazy_dkimkeys,
+    "sending_queues": _lazy_sending_queues,
+    "mailboxes": _lazy_mailboxes_credentials,
+    "webhooks": _lazy_webhooks,
+    "bounces": _lazy_bounces,
+    "unsubscribes": _lazy_unsubscribes,
+    "whitelists": _lazy_whitelists,
+    "complaints": _lazy_complaints,
+    "resendmessage": _lazy_resend_message,
+    "ips": _lazy_ips,
+    "ip_pools": _lazy_ippools,
+    "tags": _lazy_tags,
+    "routes": _lazy_routes,
+    "lists": _lazy_lists,
+    "templates": _lazy_templates,
+    "address": _lazy_address_validate,
+    "addressvalidate": _lazy_address_validate,
+    "address_bulk": _lazy_address_validate,
+    "address_preview": _lazy_address_validate,
+    "address_validate": _lazy_address_validate,
+    "inbox": _lazy_inbox,
+    "analytics": _lazy_metrics,
+    "bounce-classification": _lazy_bounce_classification,
+    "users": _lazy_users,
+    "keys": _lazy_keys,
 }
 
 
 @lru_cache(maxsize=32)
 def _load_handler(endpoint_key: str) -> Callable[..., str]:
-    """Lazy load the API URL handler for a specific endpoint via declarative dispatch.
+    """Lazy load the API URL handler for a specific endpoint via static dispatch.
 
     Returns:
         Callable: The specific handler function for the requested endpoint.
     """
-    module_name, attr_name = _HANDLER_REGISTRY.get(
-        endpoint_key,
-        ("mailgun.handlers.default_handler", "handle_default"),
-    )
-    return cast("Callable[..., str]", getattr(importlib.import_module(module_name), attr_name))
+    loader = _HANDLER_LOADERS.get(endpoint_key, _lazy_default)
+    return loader()
 
 
 class BaseEndpoint:
