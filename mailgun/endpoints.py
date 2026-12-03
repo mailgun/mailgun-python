@@ -1103,7 +1103,7 @@ class AsyncEndpoint(BaseEndpoint):
             msg = "AsyncEndpoint requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
             raise ImportError(msg)
         super().__init__(url, headers, auth, timeout=timeout, dry_run=dry_run)
-        self._client = client or httpx2.AsyncClient()
+        self._client = client if (client is not None or dry_run) else httpx2.AsyncClient()
 
     async def api_call(  # noqa: PLR0912, PLR0914, PLR0915
         self,
@@ -1144,6 +1144,9 @@ class AsyncEndpoint(BaseEndpoint):
         data, safe_headers = self._prepare_payload(data, files, safe_headers)
 
         # --- DRY RUN INTERCEPTOR (ASYNC) ---
+        if self._client is None:
+            self._client = httpx2.AsyncClient()
+
         if self.dry_run:
             logger.info(
                 "DRY RUN: Intercepting async %s request to %s",
