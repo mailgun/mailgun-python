@@ -1144,9 +1144,6 @@ class AsyncEndpoint(BaseEndpoint):
         data, safe_headers = self._prepare_payload(data, files, safe_headers)
 
         # --- DRY RUN INTERCEPTOR (ASYNC) ---
-        if self._client is None:
-            self._client = httpx2.AsyncClient()
-
         if self.dry_run:
             logger.info(
                 "DRY RUN: Intercepting async %s request to %s",
@@ -1159,6 +1156,9 @@ class AsyncEndpoint(BaseEndpoint):
                 request=mock_request,
                 content=b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}',
             )
+
+        if self._client is None:
+            self._client = httpx2.AsyncClient()
 
         if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # noqa: PLR2004
             safe_timeout = httpx2.Timeout(safe_timeout[1], connect=safe_timeout[0])
