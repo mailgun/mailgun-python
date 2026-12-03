@@ -49,8 +49,8 @@ def _build_synthetic_265_specs(specs_dir: Path) -> None:
 
     _write_minimal_spec(specs_dir / "mailgun.json", paths_a)
     _write_minimal_spec(specs_dir / "inboxready.json", paths_b)
-    _write_minimal_spec(specs_dir / "openapi-final (2).json", paths_c)
-    _write_minimal_spec(specs_dir / "openapi-validate-final (1).json", paths_d)
+    _write_minimal_spec(specs_dir / "openapi-final.json", paths_c)
+    _write_minimal_spec(specs_dir / "openapi-validate-final.json", paths_d)
 
 
 def test_allow_missing_specs_runs_builtin_manifest_and_semver(
@@ -111,7 +111,7 @@ def test_specs_dir_mode_detects_uncovered_path(
     _build_synthetic_265_specs(tmp_path)
     # Replace one file to include an uncovered v9 endpoint
     _write_minimal_spec(
-        tmp_path / "openapi-validate-final (1).json",
+        tmp_path / "openapi-validate-final.json",
         {"/v9/nonexistent/resource": {"get": {}}},
     )
     exit_code = parity.main(["--specs-dir", str(tmp_path), "--json"])

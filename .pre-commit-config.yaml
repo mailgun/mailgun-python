@@ -195,11 +195,11 @@ repos:
     hooks:
       - id: mypy
         name: "🐍 types · Check with mypy"
-        args: [--config-file=./pyproject.toml]
+        args: [ --config-file=./pyproject.toml ]
         additional_dependencies:
           - pytest-order
           - types-requests
-        exclude: ^mailgun/examples/
+        exclude: ^(mailgun/examples/|.*\.pyi$)
 
   - repo: https://github.com/RobertCraigie/pyright-python
     rev: v1.1.414
