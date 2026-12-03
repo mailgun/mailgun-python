@@ -15,14 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'  # Specify a Python version explicitly
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+        env:
+          SKIP: no-commit-to-branch
 
   test:
     name: test py${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.python-version == '3.15' }}
     defaults:
       run:
         shell: bash -el {0}
@@ -30,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest"]
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       APIKEY: ${{ secrets.APIKEY }}
       DOMAIN: ${{ secrets.DOMAIN }}
@@ -38,6 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0  # Required for setuptools-scm
+          persist-credentials: false
 
       - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
@@ -55,13 +61,87 @@ jobs:
       - name: Test package imports (sync-only without httpx2)
         run: python -c "import mailgun; mailgun.Client(auth=('api', 'key-test'))"
 
-      - name: Install test dependencies
+      - name: Install test dependencies and optional extras
         run: |
           python -m pip install --upgrade pip
-          pip install pytest pytest-asyncio "httpx2>=2.7.0" responses pyfakefs hypothesis
+          pip install ".[async,speedups]"
+          pip install pytest pytest-asyncio responses pyfakefs hypothesis
 
       - name: Check type stubs
         run: python scripts/check_stubs.py --check
 
-      - name: Run Unit Tests
-        run: pytest -v tests/unit/
+      - name: Verify OpenAPI parity
+        run: python scripts/verify_openapi_parity.py --allow-missing-specs
+
+      - name: Run Offline Test Suite
+        run: pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+
+  extras:
+    name: Optional Extras & Sync-Only Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+
+      - name: Test [async,speedups] (orjson + httpx2)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[async,speedups]"
+          pip install pytest pytest-asyncio responses pyfakefs hypothesis
+          python scripts/verify_openapi_parity.py --allow-missing-specs
+          pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+
+      - name: Test sync-only install without httpx2 or orjson
+        run: |
+          pip uninstall -y httpx2 orjson
+          python -c "import mailgun, mailgun.client as c; assert mailgun.Client(auth=('api', 'key-test')) is not None and c.httpx2 is None"
+          pytest -v tests/unit/test_client.py tests/unit/test_lazy_imports.py tests/test_boot.py
+
+  arm64-native:
+    name: Native ARM64 (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-11-arm
+            python-version: '3.13'
+          - os: ubuntu-24.04-arm
+            python-version: '3.13'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up native ARM64 Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          architecture: 'arm64'
+          cache: 'pip'
+
+      - name: Verify native ARM64 interpreter (no x64 Prism emulation)
+        run: python -c "import platform, struct; m = platform.machine().upper(); print(m, struct.calcsize('P') * 8); assert m in {'ARM64', 'AARCH64'}, f'Expected native ARM64, got {m}'"
+
+      - name: Install package with [async,speedups] and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[async,speedups]"
+          pip install pytest pytest-asyncio responses pyfakefs hypothesis
+
+      - name: Check type stubs
+        run: python scripts/check_stubs.py --check
+
+      - name: Verify OpenAPI parity
+        run: python scripts/verify_openapi_parity.py --allow-missing-specs
+
+      - name: Run Offline Test Suite
+        run: pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py

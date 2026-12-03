@@ -51,8 +51,13 @@ optional-dependencies.async = [
   "httpx2 >=2.7.0",
 ]
 
+optional-dependencies.speedups = [
+  "orjson>=3.10.0",
+]
+
 optional-dependencies.all = [
   "httpx2 >=2.7.0",
+  "orjson>=3.10.0",
   "pydantic >=2.13.4",
   "fastapi>=0.100.0",
 ]
@@ -378,6 +383,7 @@ strict = true
 python_version = "3.12"
 mypy_path = "type_stubs"
 namespace_packages = true
+explicit_package_bases = true
 # This flag enhances the user feedback for error messages
 pretty = true
 # 3rd party import
