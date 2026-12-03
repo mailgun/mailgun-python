@@ -1,4 +1,3 @@
-# ruff: file-ignore[implicit-namespace-package]
 """Deterministic PEP 484 (.pyi) stub generator and drift checker for mailgun.
 
 Uses pure Python AST parsing (zero subprocess calls) so `--write` and `--check`

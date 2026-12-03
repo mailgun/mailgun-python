@@ -1,4 +1,4 @@
-# ruff: file-ignore[implicit-namespace-package,module-import-not-at-top-of-file]
+# ruff: file-ignore[module-import-not-at-top-of-file]
 """Verify Mailgun SDK OpenAPI route parity, dry-run Client resolution, and SemVer invariants.
 
 Supports both full local OpenAPI verification (265 unique paths / 411 operations across
