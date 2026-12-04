@@ -6,10 +6,28 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-# Lightweight regex for email validation without depending on `pydantic[email]`
-_EMAIL_REGEX = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
 # CWE-113: Strict detection of Carriage Return and Line Feed characters
 _CRLF_REGEX = re.compile(r"[\r\n]")
+_CTRL_CHAR_REGEX = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _is_valid_email_addr(addr: str) -> bool:
+    """Validate an email address in strict O(n) linear time without regex backtracking.
+
+    Returns:
+        bool: True if the address has valid ``local@domain.tld`` syntax.
+    """
+    if not addr or _CTRL_CHAR_REGEX.search(addr) or any(ch.isspace() for ch in addr):
+        return False
+    local, sep, domain = addr.partition("@")
+    if not sep or not local or not domain or "@" in domain:
+        return False
+    return (
+        "." in domain
+        and not domain.startswith(".")
+        and not domain.endswith(".")
+        and ".." not in domain
+    )
 
 
 def _validate_emails(value: str | list[str]) -> str | list[str]:
@@ -29,14 +47,14 @@ def _validate_emails(value: str | list[str]) -> str | list[str]:
 
     emails = [value] if isinstance(value, str) else value
     for email in emails:
-        # 1. Poka-yoke: Prevent HTTP Header Injection (CWE-113)
-        if _CRLF_REGEX.search(email):
+        # 1. Poka-yoke: Prevent HTTP Header Injection / control characters (CWE-113)
+        if _CTRL_CHAR_REGEX.search(email):
             msg = f"Security Alert (CWE-113): CRLF injection detected in email: '{email}'"
             raise ValueError(msg)
 
-        # Quick format check. Ignore names (e.g., "John Doe ")
+        # Quick format check. Ignore display names (e.g., "John Doe <a@b.com>")
         raw_email = email.split("<")[-1].replace(">", "").strip()
-        if not _EMAIL_REGEX.match(raw_email):
+        if not _is_valid_email_addr(raw_email):
             msg = f"Invalid email format detected: '{email}'"
             raise ValueError(msg)
     return value
@@ -67,7 +85,7 @@ class SendMessageSchema(BaseModel):
     subject: str | None = Field(default=None, max_length=998)
     text: str | None = Field(default=None, max_length=25_000_000)
     html: str | None = Field(default=None, max_length=25_000_000)
-    amp_html: str | None = Field(default=None, max_length=25_000_000)
+    amp_html: str | None = Field(default=None, alias="amp-html", max_length=25_000_000)
     template: str | None = Field(default=None, max_length=255)
 
     # Container for dynamic Mailgun parameters
@@ -87,7 +105,7 @@ class SendMessageSchema(BaseModel):
         Raises:
             ValueError: If a CRLF injection sequence is detected in the subject.
         """
-        if v is not None and _CRLF_REGEX.search(v):
+        if v is not None and _CTRL_CHAR_REGEX.search(v):
             msg = f"Security Alert (CWE-113): CRLF injection detected in subject: '{v}'"
             raise ValueError(msg)
         return v
@@ -114,9 +132,19 @@ class SendMessageSchema(BaseModel):
                 )
                 raise ValueError(msg)
 
+            if len(key) <= 2:  # noqa: PLR2004
+                msg_empty = (
+                    f"Custom parameter '{key}' must include a non-empty key name after the prefix."
+                )
+                raise ValueError(msg_empty)
+
             if _CRLF_REGEX.search(key) or _CRLF_REGEX.search(str(val)):
                 msg_0 = f"Security Alert (CWE-113): CRLF injection detected in custom parameter: '{key}'"
                 raise ValueError(msg_0)
+
+            if _CTRL_CHAR_REGEX.search(key) or _CTRL_CHAR_REGEX.search(str(val)):
+                msg_1 = f"Security Alert (CWE-113): Control characters detected in custom parameter: '{key}'"
+                raise ValueError(msg_1)
 
         return v
 

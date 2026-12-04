@@ -56,7 +56,7 @@ def _decode_payload_mapping(payload: Mapping[str, Any] | bytes | str) -> Mapping
 
     try:
         decoded = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, TypeError) as exc:
         msg = "Webhook payload is not valid JSON."
         raise WebhookVerificationError(msg) from exc
 

@@ -57,6 +57,7 @@ SendMessagePayload = TypedDict(
         "subject": NotRequired[str],
         "text": NotRequired[str],
         "html": NotRequired[str],
+        "amp-html": NotRequired[str],
         "amp_html": NotRequired[str],
         "template": NotRequired[str],
     },

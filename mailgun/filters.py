@@ -12,7 +12,9 @@ class RedactingFilter(logging.Filter):
     Scrubs Mailgun private and public key patterns before emitting to logs.
     """
 
-    SECRET_PATTERN: Final[re.Pattern[str]] = re.compile(r"(key-|pubkey-)[\w\-]+")
+    SECRET_PATTERN: Final[re.Pattern[str]] = re.compile(
+        r"(key-|pubkey-|Bearer\s+|Basic\s+)[\w\-+/=]+"
+    )
     MAX_REDACTION_DEPTH: Final[int] = 5
 
     # Standard LogRecord attributes to ignore for maximum performance
@@ -203,9 +205,11 @@ class RedactingFilter(logging.Filter):
             True to allow the record to be logged.
         """
         try:
-            # 1. Redact primary message
+            # 1. Redact primary message (including non-str dict/list payloads)
             if isinstance(record.msg, str):
                 record.msg = self._redact_str(record.msg)
+            elif record.msg is not None:
+                record.msg = self._deep_redact(record.msg, 0)
 
             # 2. Redact tuple/dict args WITHOUT changing their types
             raw_args: Any = record.args
@@ -218,6 +222,9 @@ class RedactingFilter(logging.Filter):
                     record.args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
                 else:
                     record.args = self._deep_redact(raw_args, 0)
+
+            if isinstance(record.exc_text, str):
+                record.exc_text = self._redact_str(record.exc_text)
 
             # 3. Redact dynamically injected 'extra' attributes
             extra_keys = [k for k in list(record.__dict__.keys()) if k not in self._STANDARD_ATTRS]

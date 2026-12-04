@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Generator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, Self, cast
@@ -179,16 +180,20 @@ class MockEndpoint:
         if resolved_headers is None and isinstance(extra_kwargs.get("headers"), Mapping):
             resolved_headers = extra_kwargs.pop("headers")
 
-        recorded_data = dict(data) if isinstance(data, Mapping) and type(data) is not dict else data
+        recorded_data = (
+            copy.deepcopy(dict(data))
+            if isinstance(data, Mapping) and type(data) is not dict
+            else copy.deepcopy(data)
+        )
         record: dict[str, Any] = {
             "endpoint": self.name,
             "method": method,
             "domain": domain,
             "data": recorded_data,
-            "filters": dict(filters) if filters is not None else None,
+            "filters": copy.deepcopy(dict(filters)) if filters is not None else None,
             "headers": dict(resolved_headers) if resolved_headers is not None else None,
             "files": files,
-            "kwargs": extra_kwargs,
+            "kwargs": copy.deepcopy(extra_kwargs),
         }
         self.client.sent_requests.append(record)
         return self._next_response(method)
@@ -272,13 +277,28 @@ class MockEndpoint:
         """
         return self._record("PUT", domain=domain, data=data, filters=filters, **kwargs)
 
-    def delete(self, domain: str | None = None, **kwargs: Any) -> MockResponse:
+    def delete(
+        self,
+        domain: str | None = None,
+        *,
+        data: Any | None = None,
+        filters: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        **kwargs: Any,
+    ) -> MockResponse:
         """Record a mock DELETE request and return a synthetic response.
 
         Returns:
             MockResponse: In-memory mock HTTP response.
         """
-        return self._record("DELETE", domain=domain, **kwargs)
+        return self._record(
+            "DELETE",
+            domain=domain,
+            data=data,
+            filters=filters,
+            headers=headers,
+            **kwargs,
+        )
 
     def stream(
         self,
@@ -292,6 +312,7 @@ class MockEndpoint:
             _MockStreamIterator: Iterator supporting both ``for`` and ``async for``.
         """
         response = self._record("GET", domain=domain, filters=filters, **kwargs)
+        response.raise_for_status()
         payload = response.json()
         raw_items = payload.get("items") or []
         items = tuple(dict(item) for item in raw_items if isinstance(item, Mapping))

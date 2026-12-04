@@ -44,6 +44,7 @@ def dumps(
             encoded: bytes = _orjson.dumps(obj, default=default, option=option)
             return encoded.decode("utf-8")
         except (TypeError, ValueError):
+            # Fallback to stdlib json for >64-bit ints or non-orjson edge cases
             pass
 
     return json.dumps(
@@ -51,6 +52,7 @@ def dumps(
         sort_keys=sort_keys,
         separators=(",", ":"),
         default=default,
+        allow_nan=False,
     )
 
 

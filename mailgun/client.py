@@ -20,7 +20,7 @@ import ssl
 import warnings
 import weakref
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Final, Self, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import requests  # pyright: ignore[reportMissingModuleSource]
 
@@ -63,10 +63,7 @@ __all__ = [
 ]
 
 
-# Constants for API error handling and logging (fixes Ruff PLR2004)
-_MAX_LOG_LENGTH: Final[int] = 500
-_AUTH_TUPLE_LEN: Final = 2
-_TIMEOUT_TUPLE_LEN: Final[int] = 2
+# Constants for API error handling and logging
 _DEFAULT_TIMEOUT = 60.0
 
 
@@ -98,8 +95,10 @@ class BaseClient:
 
     __slots__ = (
         "__weakref__",
+        "_auth_backup",
         "_finalizer",
         "_finalizer_active",
+        "_ssl_context",
         "_trust_env",
         "_warn_unclosed",
         "auth",
@@ -114,6 +113,7 @@ class BaseClient:
         trust_env: bool = False,
         user_agent: str | None = None,
         warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize common client configuration and state.
@@ -123,9 +123,12 @@ class BaseClient:
             trust_env: Whether to inherit ambient proxy/netrc environment settings.
             user_agent: Optional custom User-Agent prefix.
             warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters, such as 'api_url'.
         """
         self.auth = SecurityGuard.validate_auth(auth)
+        self._auth_backup = self.auth
+        self._ssl_context: ssl.SSLContext | None = ssl_context
         self.config = Config(
             api_url=kwargs.get("api_url"),
             dry_run=kwargs.get("dry_run", False),
@@ -204,6 +207,7 @@ class Client(BaseClient):
         trust_env: bool = False,
         user_agent: str | None = None,
         warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize a new Client instance for API interaction.
@@ -216,6 +220,7 @@ class Client(BaseClient):
             trust_env: Whether to inherit ambient proxy/netrc environment settings.
             user_agent: Optional custom User-Agent prefix.
             warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters.
         """
         super().__init__(
@@ -223,11 +228,13 @@ class Client(BaseClient):
             trust_env=trust_env,
             user_agent=user_agent,
             warn_unclosed=warn_unclosed,
+            ssl_context=ssl_context,
             **kwargs,
         )
         self._closed: bool = False
         self._session: requests.Session | None = self._build_resilient_session(
             trust_env=self._trust_env,
+            ssl_context=self._ssl_context,
         )
         if self._warn_unclosed:
             self._arm_finalizer()
@@ -243,7 +250,11 @@ class Client(BaseClient):
         )
 
     @staticmethod
-    def _build_resilient_session(*, trust_env: bool = False) -> requests.Session:
+    def _build_resilient_session(
+        *,
+        trust_env: bool = False,
+        ssl_context: Any | None = None,
+    ) -> requests.Session:
         """Set up connection pooling and automatic retries for transient failures.
 
         Returns:
@@ -252,7 +263,14 @@ class Client(BaseClient):
         session = requests.Session()
         session.trust_env = trust_env
 
-        adapter = SecureHTTPAdapter(pool_connections=100, pool_maxsize=100)
+        effective_ctx = (
+            ssl_context if ssl_context is not None else SecurityGuard.create_tls_context()
+        )
+        adapter = SecureHTTPAdapter(
+            pool_connections=100,
+            pool_maxsize=100,
+            ssl_context=effective_ctx,
+        )
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session
@@ -260,7 +278,12 @@ class Client(BaseClient):
     def _ensure_session(self) -> requests.Session:
         """Return the active session, self-healing if previously closed."""
         if self._closed or self._session is None:
-            self._session = self._build_resilient_session(trust_env=self._trust_env)
+            if self.auth is None and self._auth_backup is not None:
+                self.auth = self._auth_backup
+            self._session = self._build_resilient_session(
+                trust_env=self._trust_env,
+                ssl_context=self._ssl_context,
+            )
             self._closed = False
             if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
                 self._arm_finalizer()
@@ -379,6 +402,7 @@ class AsyncClient(BaseClient):
         trust_env: bool = False,
         user_agent: str | None = None,
         warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize a new AsyncClient instance for asynchronous API interaction.
@@ -388,6 +412,7 @@ class AsyncClient(BaseClient):
             trust_env: Whether to inherit ambient proxy/netrc environment settings.
             user_agent: Optional custom User-Agent prefix.
             warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters.
 
         Raises:
@@ -401,9 +426,16 @@ class AsyncClient(BaseClient):
             trust_env=trust_env,
             user_agent=user_agent,
             warn_unclosed=warn_unclosed,
+            ssl_context=ssl_context,
             **kwargs,
         )
-        self._client_kwargs = kwargs.get("client_kwargs", {})
+        raw_client_kwargs = kwargs.get("client_kwargs")
+        self._client_kwargs = dict(raw_client_kwargs) if raw_client_kwargs is not None else {}
+        if "verify" in self._client_kwargs and not isinstance(
+            self._client_kwargs["verify"],
+            ssl.SSLContext,
+        ):
+            SecurityGuard.resolve_tls_verify(self._client_kwargs["verify"])
         self._httpx_client: _httpx2_mod.AsyncClient | None = None
 
     def __getattr__(self, name: str) -> Any:
@@ -460,19 +492,32 @@ class AsyncClient(BaseClient):
             if httpx2 is None:
                 msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
                 raise ImportError(msg)
-            # Enforce TLS 1.2+ for httpx (CWE-319)
-            ssl_context = ssl.create_default_context()
-            ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
+            if self.auth is None and self._auth_backup is not None:
+                self.auth = self._auth_backup
+
+            # Enforce hardened TLS 1.2+ / PQC-P384 context for httpx (CWE-319 / CWE-295)
+            effective_ctx = (
+                self._ssl_context
+                if self._ssl_context is not None
+                else SecurityGuard.create_tls_context()
+            )
 
             # Check if the user already provided a custom transport (e.g. for mocking)
             kwargs = self._client_kwargs.copy()
+            if "verify" in kwargs and not isinstance(kwargs["verify"], ssl.SSLContext):
+                resolved_verify = SecurityGuard.resolve_tls_verify(kwargs["verify"])
+                if isinstance(resolved_verify, str):
+                    kwargs["verify"] = SecurityGuard.create_tls_context(ca_bundle=resolved_verify)
+                else:
+                    kwargs.pop("verify", None)
+
             if "transport" not in kwargs:
                 limits = httpx2.Limits(max_keepalive_connections=100, max_connections=100)
-                transport_retries = 0 if self.config.retry_policy.max_retries > 0 else 3
+                transport_verify = kwargs.pop("verify", effective_ctx)
                 kwargs["transport"] = httpx2.AsyncHTTPTransport(
-                    retries=transport_retries,
+                    retries=0,
                     limits=limits,
-                    verify=ssl_context,
+                    verify=transport_verify,
                 )
             kwargs.setdefault("trust_env", self._trust_env)
 

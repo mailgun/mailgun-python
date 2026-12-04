@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import time
 import warnings
@@ -10,14 +11,13 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import parse_qs, urlparse
 
 import requests  # pyright: ignore[reportMissingModuleSource]
-from requests.models import Response  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun import routes
 from mailgun._json import dumps as json_dumps
 from mailgun.config import RetryPolicy
 from mailgun.handlers.error_handler import ApiError, MailgunTimeoutError
 from mailgun.logger import get_logger
-from mailgun.security import SecurityGuard
+from mailgun.security import SecureHTTPAdapter, SecurityGuard
 
 
 httpx2: Any
@@ -344,7 +344,7 @@ class BaseEndpoint:
         for stream_obj in cls._iter_file_streams(files):
             if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
                 offset = stream_obj.tell() if hasattr(stream_obj, "tell") else 0
-                snapshots.append((stream_obj, int(offset)))
+                snapshots.append((stream_obj, int(offset) if offset is not None else 0))
                 continue
             seekable_fn = getattr(stream_obj, "seekable", None)
             if callable(seekable_fn) and not seekable_fn():
@@ -354,7 +354,8 @@ class BaseEndpoint:
             if callable(tell_fn) and callable(seek_fn):
                 try:
                     pos: Any = tell_fn()
-                    snapshots.append((stream_obj, int(pos)))
+                    if pos is not None:
+                        snapshots.append((stream_obj, int(pos)))
                 except (OSError, ValueError):
                     continue
         return snapshots
@@ -420,7 +421,7 @@ class BaseEndpoint:
             A tuple containing the prepared data and working headers.
         """
         working_headers = dict(headers)
-        if files and working_headers:
+        if bool(files) and working_headers:
             working_headers = {
                 k: v for k, v in working_headers.items() if k.lower() != "content-type"
             }
@@ -684,7 +685,14 @@ class Endpoint(BaseEndpoint):
             dry_run: Execution sandbox flag.
         """
         super().__init__(url, headers, auth, timeout=timeout, dry_run=dry_run)
-        self._session = session or requests.Session()
+        if session is not None:
+            self._session = session
+        else:
+            standalone_session = requests.Session()
+            adapter = SecureHTTPAdapter()
+            standalone_session.mount("https://", adapter)
+            standalone_session.mount("http://", adapter)
+            self._session = standalone_session
 
     def api_call(  # noqa: PLR0914, PLR0915
         self,
@@ -732,7 +740,7 @@ class Endpoint(BaseEndpoint):
                 safe_method.upper(),
                 safe_url_for_log,
             )
-            mock_resp = Response()
+            mock_resp = requests.Response()
             mock_resp.status_code = HTTPStatus.OK
             mock_resp._content = b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'  # ruff: ignore[private-member-access]
             mock_resp.encoding = "utf-8"
@@ -773,6 +781,9 @@ class Endpoint(BaseEndpoint):
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
+                    if hasattr(response, "close"):
+                        with contextlib.suppress(Exception):
+                            response.close()
 
                     logger.warning(
                         "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
@@ -1047,7 +1058,11 @@ class Endpoint(BaseEndpoint):
                 except requests.HTTPError as exc:
                     raise ApiError(exc.response) from exc
 
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError as exc:
+                msg = f"Invalid JSON in paginated response: {exc}"
+                raise ApiError(msg) from exc
             if not isinstance(data, dict):
                 break
             items = data.get("items") or []
@@ -1057,7 +1072,13 @@ class Endpoint(BaseEndpoint):
 
             paging_dict = data.get("paging") or {}
             next_url = paging_dict.get("next")
-            if not next_url or not items or next_url == prev_url:
+            current_url = getattr(response, "url", None)
+            if (
+                not next_url
+                or not items
+                or next_url == prev_url
+                or (current_url is not None and str(next_url) == str(current_url))
+            ):
                 break
             prev_url = next_url
 
@@ -1103,7 +1124,7 @@ class AsyncEndpoint(BaseEndpoint):
             msg = "AsyncEndpoint requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
             raise ImportError(msg)
         super().__init__(url, headers, auth, timeout=timeout, dry_run=dry_run)
-        self._client = client if (client is not None or dry_run) else httpx2.AsyncClient()
+        self._client = client
 
     async def api_call(  # noqa: PLR0912, PLR0914, PLR0915
         self,
@@ -1157,11 +1178,11 @@ class AsyncEndpoint(BaseEndpoint):
                 content=b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}',
             )
 
-        if self._client is None:
-            self._client = httpx2.AsyncClient()
-
         if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # noqa: PLR2004
             safe_timeout = httpx2.Timeout(safe_timeout[1], connect=safe_timeout[0])
+
+        safe_kwargs.pop("proxies", None)
+        safe_kwargs.pop("cert", None)
 
         request_kwargs: dict[str, Any] = {
             "method": safe_method.upper(),
@@ -1199,13 +1220,21 @@ class AsyncEndpoint(BaseEndpoint):
             if attempt > 0:
                 self._rewind_streams(stream_snapshots)
             try:
-                response = await self._client.request(**request_kwargs)
+                if self._client is not None:
+                    response = await self._client.request(**request_kwargs)
+                else:
+                    tls_ctx = SecurityGuard.create_tls_context()
+                    async with httpx2.AsyncClient(verify=tls_ctx) as temp_client:
+                        response = await temp_client.request(**request_kwargs)
 
                 status_code = getattr(response, "status_code", 200)
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
+                    if hasattr(response, "aclose"):
+                        with contextlib.suppress(Exception):
+                            await response.aclose()
 
                     logger.warning(
                         "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
@@ -1222,9 +1251,12 @@ class AsyncEndpoint(BaseEndpoint):
 
                 break
 
-            except httpx2.RequestError as e:
-                # Protocol and decoding violations are non-transient; do not retry
-                if isinstance(e, (httpx2.UnsupportedProtocol, httpx2.DecodingError)):
+            except (httpx2.RequestError, httpx2.InvalidURL) as e:
+                # Protocol, URL, and decoding violations are non-transient; do not retry
+                if isinstance(
+                    e,
+                    (httpx2.UnsupportedProtocol, httpx2.DecodingError, httpx2.InvalidURL),
+                ):
                     self._handle_api_error(e, safe_method, target_url)
 
                 if attempt < max_attempts - 1 and not has_unseekable_stream:
@@ -1472,7 +1504,11 @@ class AsyncEndpoint(BaseEndpoint):
                 except httpx2.HTTPStatusError as exc:
                     raise ApiError(exc.response) from exc
 
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError as exc:
+                msg = f"Invalid JSON in paginated response: {exc}"
+                raise ApiError(msg) from exc
             # Stop if response payload is not a valid JSON mapping (e.g. error list or gateway shock)
             if not isinstance(data, dict):
                 break
@@ -1483,7 +1519,13 @@ class AsyncEndpoint(BaseEndpoint):
 
             paging_dict = data.get("paging") or {}
             next_url = paging_dict.get("next")
-            if not next_url or not items or next_url == prev_url:
+            current_url = getattr(response, "url", None)
+            if (
+                not next_url
+                or not items
+                or next_url == prev_url
+                or (current_url is not None and str(next_url) == str(current_url))
+            ):
                 break
             prev_url = next_url
 

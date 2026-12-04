@@ -129,14 +129,20 @@ class RetryPolicy:
         if max_retries < 0:
             msg = "max_retries must be non-negative."
             raise ValueError(msg)
-        if max_retry_after < 0:
-            msg = "max_retry_after must be non-negative."
+        if not math.isfinite(base_delay) or base_delay < 0:
+            msg = "base_delay must be a finite non-negative number."
+            raise ValueError(msg)
+        if not math.isfinite(max_delay) or max_delay < 0:
+            msg = "max_delay must be a finite non-negative number."
+            raise ValueError(msg)
+        if not math.isfinite(max_retry_after) or max_retry_after < 0:
+            msg = "max_retry_after must be a finite non-negative number."
             raise ValueError(msg)
         max_retries = min(max_retries, self._MAX_RETRIES_CAP)
 
         self.max_retries: Final = max_retries
-        self.base_delay: Final = base_delay
-        self.max_delay: Final = max_delay
+        self.base_delay: Final = float(base_delay)
+        self.max_delay: Final = float(max_delay)
         self.respect_retry_after: Final = respect_retry_after
         self.max_retry_after: Final = float(max_retry_after)
 
@@ -158,6 +164,7 @@ class RetryPolicy:
         try:
             seconds = float(raw)
         except ValueError:
+            # Non-numeric Retry-After value; continue to HTTP-date parsing
             pass
         else:
             if math.isnan(seconds) or math.isinf(seconds):
@@ -278,6 +285,12 @@ class Config:
         safe_url: str = SecurityGuard.sanitize_api_url(raw_url)
 
         parsed = urlparse(safe_url)
+        if parsed.query or parsed.fragment or "?" in raw_url or "#" in raw_url:
+            msg_qf = (
+                f"Invalid API URL configuration: '{raw_url}'. "
+                "Query strings ('?') and URL fragments ('#') are forbidden in base 'api_url'."
+            )
+            raise ValueError(msg_qf)
         path_segments = [seg for seg in parsed.path.split("/") if seg]
 
         known_versions = {v.value for v in APIVersion}
