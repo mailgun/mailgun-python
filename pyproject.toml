@@ -336,6 +336,9 @@ preview = true
     "missing-todo-link",
     "line-contains-todo",
 ]
+"tests/fuzz/**" = [
+    "shared-clock-mock",
+]
 
 [tool.ruff.lint.pylint]
 max-args = 9           # Default is 5. SDK endpoints need more (auth, data, headers, files, etc.)

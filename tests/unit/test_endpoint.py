@@ -559,7 +559,7 @@ class TestEndpointRetryAndStreamPointers:
 
         with (
             patch.object(requests.Session, "request", side_effect=[resp_429, resp_200]),
-            patch("time.sleep") as mock_sleep,
+            patch("time.sleep") as mock_sleep,  # ruff: ignore[shared-clock-mock]
         ):
             res = ep.create(domain="test.com", data={"to": "user@test.com"})
             assert res.status_code == 200
