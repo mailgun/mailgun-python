@@ -18,6 +18,7 @@ dependencies:
   # tests
   - conda-forge::pyfakefs
   - coverage >=4.5.4
+  - cryptography
   - hypothesis
   - openssl
   - pytest >=9.0.3
@@ -45,10 +46,15 @@ dependencies:
       - bandit
       - codecov >=2.0.16
       - docconvert
+      - mdformat
+      - mutmut >=3.8.0
+      - orjson >=3.10.0
+      - pip-audit
       - pystra
       - pyment >=0.3.3
       - pytest-order
       - scalene >=1.3.16
+      - slotscheck
       - snakeviz
       - typos
       - vulture

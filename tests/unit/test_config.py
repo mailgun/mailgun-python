@@ -1,3 +1,4 @@
+import contextlib
 import importlib
 import logging
 import sys
@@ -11,7 +12,7 @@ import mailgun.config
 from mailgun.client import Config, SecurityGuard
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def reset_audit_hook_state() -> Generator[None, Any, None]:
     """Reset the Config Singleton state before and after each test."""
     Config._audit_hook_enabled = False
@@ -19,6 +20,7 @@ def reset_audit_hook_state() -> Generator[None, Any, None]:
     Config._audit_hook_enabled = False
 
 
+@pytest.mark.usefixtures("reset_audit_hook_state")
 class TestConfigAuditHook:
     def test_audit_hook_actual_execution(
         self,
@@ -129,10 +131,8 @@ class TestConfigRouting:
 
     def test_config_empty_route_parts(self) -> None:
         config = Config()
-        try:
+        with contextlib.suppress(Exception):
             _ = config["domains__tags"]
-        except Exception:
-            pass
 
     def test_config_route_resolution_raises_keyerror_for_unregistered_keys(self) -> None:
         """Verify strict routing engine rejects unknown endpoints instantly."""
@@ -263,12 +263,11 @@ class TestConfigRouting:
     def test_get_cached_route_data_raises_keyerror_on_invalid_route(self) -> None:
         """Coverage: Ensure typo'd endpoints raise a descriptive KeyError instead of returning None."""
         from mailgun import routes
-        from mailgun.config import _get_cached_route_data
 
         bad_key = "messages_typo"
 
         with pytest.raises(KeyError) as exc_info:
-            _get_cached_route_data(bad_key)
+            mailgun.config._get_cached_route_data(bad_key)
 
         error_msg = str(exc_info.value)
 

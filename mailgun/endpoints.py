@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import contextlib
 import sys
 import time
 import warnings
@@ -10,19 +10,29 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import parse_qs, urlparse
 
-import httpx2
 import requests  # pyright: ignore[reportMissingModuleSource]
-from requests.models import Response  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun import routes
+from mailgun._json import dumps as json_dumps
 from mailgun.config import RetryPolicy
 from mailgun.handlers.error_handler import ApiError, MailgunTimeoutError
 from mailgun.logger import get_logger
-from mailgun.security import SecurityGuard
+from mailgun.security import SecureHTTPAdapter, SecurityGuard
+
+
+httpx2: Any
+try:
+    import httpx2 as _httpx2_runtime
+
+    httpx2 = _httpx2_runtime
+except ImportError:  # pragma: no cover
+    httpx2 = None
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
+
+    import httpx2 as _httpx2_mod
 
     from mailgun.types import APIResponseType, AsyncAPIResponseType, TimeoutType
 
@@ -52,118 +62,193 @@ def build_path_from_keys(keys: Iterable[str]) -> str:
     )
 
 
-@lru_cache(maxsize=32)
-def _load_handler(endpoint_key: str) -> Callable[..., str]:  # noqa: PLR0911, PLR0912
-    """Lazy load the API URL handler for a specific endpoint using SAST-safe literal imports.
+def _lazy_domains() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_domains
 
-    This maintains zero-I/O startup performance. The lru_cache ensures this branching logic
-    is executed exactly once per route type.
+    return handle_domains
+
+
+def _lazy_domainlist() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_domainlist
+
+    return handle_domainlist
+
+
+def _lazy_dkimkeys() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_dkimkeys
+
+    return handle_dkimkeys
+
+
+def _lazy_sending_queues() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_sending_queues
+
+    return handle_sending_queues
+
+
+def _lazy_mailboxes_credentials() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_mailboxes_credentials
+
+    return handle_mailboxes_credentials
+
+
+def _lazy_webhooks() -> Callable[..., str]:
+    from mailgun.handlers.domains_handler import handle_webhooks
+
+    return handle_webhooks
+
+
+def _lazy_bounces() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_bounces
+
+    return handle_bounces
+
+
+def _lazy_unsubscribes() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_unsubscribes
+
+    return handle_unsubscribes
+
+
+def _lazy_whitelists() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_whitelists
+
+    return handle_whitelists
+
+
+def _lazy_complaints() -> Callable[..., str]:
+    from mailgun.handlers.suppressions_handler import handle_complaints
+
+    return handle_complaints
+
+
+def _lazy_resend_message() -> Callable[..., str]:
+    from mailgun.handlers.messages_handler import handle_resend_message
+
+    return handle_resend_message
+
+
+def _lazy_ips() -> Callable[..., str]:
+    from mailgun.handlers.ips_handler import handle_ips
+
+    return handle_ips
+
+
+def _lazy_ippools() -> Callable[..., str]:
+    from mailgun.handlers.ip_pools_handler import handle_ippools
+
+    return handle_ippools
+
+
+def _lazy_tags() -> Callable[..., str]:
+    from mailgun.handlers.tags_handler import handle_tags
+
+    return handle_tags
+
+
+def _lazy_routes() -> Callable[..., str]:
+    from mailgun.handlers.routes_handler import handle_routes
+
+    return handle_routes
+
+
+def _lazy_lists() -> Callable[..., str]:
+    from mailgun.handlers.mailinglists_handler import handle_lists
+
+    return handle_lists
+
+
+def _lazy_templates() -> Callable[..., str]:
+    from mailgun.handlers.templates_handler import handle_templates
+
+    return handle_templates
+
+
+def _lazy_address_validate() -> Callable[..., str]:
+    from mailgun.handlers.email_validation_handler import handle_address_validate
+
+    return handle_address_validate
+
+
+def _lazy_inbox() -> Callable[..., str]:
+    from mailgun.handlers.inbox_placement_handler import handle_inbox
+
+    return handle_inbox
+
+
+def _lazy_metrics() -> Callable[..., str]:
+    from mailgun.handlers.metrics_handler import handle_metrics
+
+    return handle_metrics
+
+
+def _lazy_bounce_classification() -> Callable[..., str]:
+    from mailgun.handlers.bounce_classification_handler import handle_bounce_classification
+
+    return handle_bounce_classification
+
+
+def _lazy_users() -> Callable[..., str]:
+    from mailgun.handlers.users_handler import handle_users
+
+    return handle_users
+
+
+def _lazy_keys() -> Callable[..., str]:
+    from mailgun.handlers.keys_handler import handle_keys
+
+    return handle_keys
+
+
+def _lazy_default() -> Callable[..., str]:
+    from mailgun.handlers.default_handler import handle_default
+
+    return handle_default
+
+
+_HANDLER_LOADERS: Final[dict[str, Callable[[], Callable[..., str]]]] = {
+    "domains": _lazy_domains,
+    "dkim_authority": _lazy_domains,
+    "dkim_selector": _lazy_domains,
+    "web_prefix": _lazy_domains,
+    "domainlist": _lazy_domainlist,
+    "dkim": _lazy_dkimkeys,
+    "sending_queues": _lazy_sending_queues,
+    "mailboxes": _lazy_mailboxes_credentials,
+    "webhooks": _lazy_webhooks,
+    "bounces": _lazy_bounces,
+    "unsubscribes": _lazy_unsubscribes,
+    "whitelists": _lazy_whitelists,
+    "complaints": _lazy_complaints,
+    "resendmessage": _lazy_resend_message,
+    "ips": _lazy_ips,
+    "ip_pools": _lazy_ippools,
+    "tags": _lazy_tags,
+    "routes": _lazy_routes,
+    "lists": _lazy_lists,
+    "templates": _lazy_templates,
+    "address": _lazy_address_validate,
+    "addressvalidate": _lazy_address_validate,
+    "address_bulk": _lazy_address_validate,
+    "address_preview": _lazy_address_validate,
+    "address_validate": _lazy_address_validate,
+    "inbox": _lazy_inbox,
+    "analytics": _lazy_metrics,
+    "bounce-classification": _lazy_bounce_classification,
+    "users": _lazy_users,
+    "keys": _lazy_keys,
+}
+
+
+@lru_cache(maxsize=32)
+def _load_handler(endpoint_key: str) -> Callable[..., str]:
+    """Lazy load the API URL handler for a specific endpoint via static dispatch.
 
     Returns:
         Callable: The specific handler function for the requested endpoint.
     """
-    # Group 1: Domains Handler (Most common aliases grouped for speed)
-    if endpoint_key in {"domains", "dkim_authority", "dkim_selector", "web_prefix"}:
-        from mailgun.handlers.domains_handler import handle_domains
-
-        return handle_domains
-    if endpoint_key == "domainlist":
-        from mailgun.handlers.domains_handler import handle_domainlist
-
-        return handle_domainlist
-    if endpoint_key == "dkim":
-        from mailgun.handlers.domains_handler import handle_dkimkeys
-
-        return handle_dkimkeys
-    if endpoint_key == "sending_queues":
-        from mailgun.handlers.domains_handler import handle_sending_queues
-
-        return handle_sending_queues
-    if endpoint_key == "mailboxes":
-        from mailgun.handlers.domains_handler import handle_mailboxes_credentials
-
-        return handle_mailboxes_credentials
-    if endpoint_key == "webhooks":
-        from mailgun.handlers.domains_handler import handle_webhooks
-
-        return handle_webhooks
-
-    # Group 2: Suppressions
-    if endpoint_key == "bounces":
-        from mailgun.handlers.suppressions_handler import handle_bounces
-
-        return handle_bounces
-    if endpoint_key == "unsubscribes":
-        from mailgun.handlers.suppressions_handler import handle_unsubscribes
-
-        return handle_unsubscribes
-    if endpoint_key == "whitelists":
-        from mailgun.handlers.suppressions_handler import handle_whitelists
-
-        return handle_whitelists
-    if endpoint_key == "complaints":
-        from mailgun.handlers.suppressions_handler import handle_complaints
-
-        return handle_complaints
-
-    # Group 3: Specific Services
-    if endpoint_key == "resendmessage":
-        from mailgun.handlers.messages_handler import handle_resend_message
-
-        return handle_resend_message
-    if endpoint_key == "ips":
-        from mailgun.handlers.ips_handler import handle_ips
-
-        return handle_ips
-    if endpoint_key == "ip_pools":
-        from mailgun.handlers.ip_pools_handler import handle_ippools
-
-        return handle_ippools
-    if endpoint_key == "tags":
-        from mailgun.handlers.tags_handler import handle_tags
-
-        return handle_tags
-    if endpoint_key == "routes":
-        from mailgun.handlers.routes_handler import handle_routes
-
-        return handle_routes
-    if endpoint_key == "lists":
-        from mailgun.handlers.mailinglists_handler import handle_lists
-
-        return handle_lists
-    if endpoint_key == "templates":
-        from mailgun.handlers.templates_handler import handle_templates
-
-        return handle_templates
-    if endpoint_key == "addressvalidate":
-        from mailgun.handlers import email_validation_handler as evh
-
-        return evh.handle_address_validate
-    if endpoint_key == "inbox":
-        from mailgun.handlers.inbox_placement_handler import handle_inbox
-
-        return handle_inbox
-    if endpoint_key == "analytics":
-        from mailgun.handlers.metrics_handler import handle_metrics
-
-        return handle_metrics
-    if endpoint_key == "bounce-classification":
-        from mailgun.handlers import bounce_classification_handler as bch
-
-        return bch.handle_bounce_classification
-    if endpoint_key == "users":
-        from mailgun.handlers.users_handler import handle_users
-
-        return handle_users
-    if endpoint_key == "keys":
-        from mailgun.handlers.keys_handler import handle_keys
-
-        return handle_keys
-
-    # Group 4: Fallback for "messages", "messages.mime", "events", and unknown routes
-    from mailgun.handlers.default_handler import handle_default
-
-    return handle_default
+    loader = _HANDLER_LOADERS.get(endpoint_key, _lazy_default)
+    return loader()
 
 
 class BaseEndpoint:
@@ -217,19 +302,92 @@ class BaseEndpoint:
                 break
 
     @staticmethod
-    def _reset_stream_pointers(files: Any) -> None:
-        """Ensure the idempotency of file generators and buffers during retries."""
-        if not isinstance(files, list):
-            return
-        for _, file_tuple in files:
-            if isinstance(file_tuple, tuple) and len(file_tuple) >= 2:  # noqa: PLR2004
-                file_obj = file_tuple[1]
-                # If it's our ChunkedStreamer, close current FD, so __iter__ open it again
-                if hasattr(file_obj, "close") and hasattr(file_obj, "chunk_size"):
-                    file_obj.close()
-                # If it's BytesIO or an opened file
-                elif hasattr(file_obj, "seek"):
-                    file_obj.seek(0)
+    def _iter_file_streams(files: Any) -> list[Any]:
+        """Extract file-like stream objects from ``files`` list/tuple/dict payloads.
+
+        Returns:
+            list[Any]: Extracted stream objects (excluding raw bytes/str payloads).
+        """
+        if not files:
+            return []
+        entries = (
+            list(files.values())
+            if isinstance(files, dict)
+            else (
+                [
+                    item[1] if isinstance(item, (tuple, list)) and len(item) >= 2 else item  # noqa: PLR2004
+                    for item in files
+                ]
+                if isinstance(files, (list, tuple))
+                else [files]
+            )
+        )
+        streams: list[Any] = []
+        for entry in entries:
+            obj = (
+                entry[1]
+                if isinstance(entry, (tuple, list)) and len(entry) >= 2  # noqa: PLR2004
+                else entry
+            )
+            if obj is not None and not isinstance(obj, (bytes, bytearray, str)):
+                streams.append(obj)
+        return streams
+
+    @classmethod
+    def _snapshot_stream_offsets(cls, files: Any) -> list[tuple[Any, int]]:
+        """Record ``(stream_obj, offset)`` for seekable file-like objects in ``files``.
+
+        Returns:
+            list[tuple[Any, int]]: Snapshotted ``(stream_obj, offset)`` pairs.
+        """
+        snapshots: list[tuple[Any, int]] = []
+        for stream_obj in cls._iter_file_streams(files):
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                offset = stream_obj.tell() if hasattr(stream_obj, "tell") else 0
+                snapshots.append((stream_obj, int(offset) if offset is not None else 0))
+                continue
+            seekable_fn = getattr(stream_obj, "seekable", None)
+            if callable(seekable_fn) and not seekable_fn():
+                continue
+            tell_fn: Any = getattr(stream_obj, "tell", None)
+            seek_fn: Any = getattr(stream_obj, "seek", None)
+            if callable(tell_fn) and callable(seek_fn):
+                try:
+                    pos: Any = tell_fn()
+                    if pos is not None:
+                        snapshots.append((stream_obj, int(pos)))
+                except (OSError, ValueError):
+                    continue
+        return snapshots
+
+    @classmethod
+    def _has_unseekable_stream(cls, files: Any) -> bool:
+        """Return True if ``files`` contains a readable stream that cannot be rewound."""
+        for stream_obj in cls._iter_file_streams(files):
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                continue
+            if not hasattr(stream_obj, "read"):
+                continue
+            seekable_fn = getattr(stream_obj, "seekable", None)
+            if callable(seekable_fn) and not seekable_fn():
+                return True
+            if not (
+                callable(getattr(stream_obj, "seek", None))
+                and callable(getattr(stream_obj, "tell", None))
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _rewind_streams(snapshots: list[tuple[Any, int]]) -> None:
+        """Rewind snapshotted file streams back to their recorded offsets."""
+        for stream_obj, offset in snapshots:
+            if hasattr(stream_obj, "close") and hasattr(stream_obj, "chunk_size"):
+                stream_obj.close()
+                if offset and hasattr(stream_obj, "seek"):
+                    stream_obj.seek(offset)
+            elif hasattr(stream_obj, "seek"):
+                stream_obj.seek(offset)
 
     @staticmethod
     def _prepare_payload(
@@ -248,7 +406,7 @@ class BaseEndpoint:
             A tuple containing the prepared data and working headers.
         """
         working_headers = dict(headers)
-        if files and working_headers:
+        if bool(files) and working_headers:
             working_headers = {
                 k: v for k, v in working_headers.items() if k.lower() != "content-type"
             }
@@ -259,7 +417,7 @@ class BaseEndpoint:
         )
 
         if is_json_request and data is not None and not isinstance(data, (str, bytes)):
-            data = json.dumps(data, separators=(",", ":"), default=str)
+            data = json_dumps(data, default=str)
 
         return data, working_headers
 
@@ -276,12 +434,22 @@ class BaseEndpoint:
             MailgunTimeoutError: If the request times out.
             ApiError: If network routing fails or the API request fails.
         """
-        if isinstance(e, (requests.Timeout, httpx2.TimeoutException)):
+        timeout_errors: tuple[type[BaseException], ...] = (
+            (requests.Timeout, httpx2.TimeoutException)
+            if httpx2 is not None
+            else (requests.Timeout,)
+        )
+        network_errors: tuple[type[BaseException], ...] = (
+            (requests.ConnectionError, httpx2.ConnectError, httpx2.NetworkError)
+            if httpx2 is not None
+            else (requests.ConnectionError,)
+        )
+        if isinstance(e, timeout_errors):
             msg = f"Request timed out for {method.upper()} {target_url}"
             raise MailgunTimeoutError(msg) from e
         if isinstance(e, ApiError):
             raise e
-        if isinstance(e, (requests.ConnectionError, httpx2.ConnectError, httpx2.NetworkError)):
+        if isinstance(e, network_errors):
             msg = f"Network routing failed for {method.upper()} {target_url}: {e}"
             raise ApiError(msg) from e
         msg = f"API request failed for {method.upper()} {target_url}: {e}"
@@ -417,6 +585,64 @@ class BaseEndpoint:
             return set(raw_values)
         return parsed_str
 
+    @staticmethod
+    def _compute_retry_delay(
+        policy: RetryPolicy,
+        status_code: int,
+        response: Any,
+        attempt: int,
+    ) -> float:
+        """Compute retry delay respecting Retry-After on HTTP 429 and 503 responses.
+
+        Returns:
+            float: Delay duration in seconds before the next retry attempt.
+        """
+        delay = policy.calculate_delay(attempt)
+        if (
+            status_code in {HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE}
+            and policy.respect_retry_after
+        ):
+            headers = getattr(response, "headers", None)
+            retry_after = headers.get("Retry-After") if headers is not None else None
+            parsed = policy.parse_retry_after(retry_after)
+            if parsed is not None:
+                return parsed
+        return delay
+
+    @staticmethod
+    def _log_response_status(
+        status_code: Any,
+        safe_method: str,
+        safe_url_for_log: str,
+        *,
+        is_async: bool = False,
+    ) -> None:
+        """Emit structured debug/error logs for completed API responses."""
+        if isinstance(status_code, int) and status_code >= _HTTP_ERROR_THRESHOLD:
+            msg = "API Async Error %s | %s %s" if is_async else "API Error %s | %s %s"
+            logger.error(msg, status_code, safe_method.upper(), safe_url_for_log)
+        else:
+            msg = "API Async Success %s | %s %s" if is_async else "API Success %s | %s %s"
+            logger.debug(msg, status_code, safe_method.upper(), safe_url_for_log)
+
+    @classmethod
+    def _advance_pagination_filters(
+        cls,
+        next_url: str,
+        initial_filters: dict[str, Any],
+        current_filters: dict[str, Any],
+    ) -> None:
+        """Update pagination query filters in-place from Mailgun's ``paging.next`` URL."""
+        query_params = parse_qs(urlparse(next_url).query)
+        for k, v in query_params.items():
+            if not v:
+                continue
+            orig_ref = initial_filters.get(k, current_filters.get(k))
+            if orig_ref is not None:
+                current_filters[k] = cls._cast_query_param(orig_ref, v)
+            else:
+                current_filters[k] = v[0] if len(v) == 1 else v
+
 
 class Endpoint(BaseEndpoint):
     """Generate synchronous requests and return responses."""
@@ -444,7 +670,14 @@ class Endpoint(BaseEndpoint):
             dry_run: Execution sandbox flag.
         """
         super().__init__(url, headers, auth, timeout=timeout, dry_run=dry_run)
-        self._session = session or requests.Session()
+        if session is not None:
+            self._session = session
+        else:
+            standalone_session = requests.Session()
+            adapter = SecureHTTPAdapter()
+            standalone_session.mount("https://", adapter)
+            standalone_session.mount("http://", adapter)
+            self._session = standalone_session
 
     def api_call(  # noqa: PLR0914, PLR0915
         self,
@@ -492,7 +725,7 @@ class Endpoint(BaseEndpoint):
                 safe_method.upper(),
                 safe_url_for_log,
             )
-            mock_resp = Response()
+            mock_resp = requests.Response()
             mock_resp.status_code = HTTPStatus.OK
             mock_resp._content = b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'  # ruff: ignore[private-member-access]
             mock_resp.encoding = "utf-8"
@@ -500,15 +733,19 @@ class Endpoint(BaseEndpoint):
             return mock_resp
 
         req_method = getattr(self._session, safe_method.lower())
-        policy = getattr(self, "retry_policy", None) or RetryPolicy()
+        policy = self.retry_policy or RetryPolicy()
         max_attempts = policy.max_retries + 1
 
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
         logger.debug("Sending Request: %s %s", safe_method.upper(), safe_url_for_log)
 
+        stream_snapshots = self._snapshot_stream_offsets(files)
+        has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
         for attempt in range(max_attempts):
+            if attempt > 0:
+                self._rewind_streams(stream_snapshots)
             try:
                 response = req_method(
                     target_url,
@@ -524,15 +761,14 @@ class Endpoint(BaseEndpoint):
                     **safe_kwargs,
                 )
 
-                status_code = getattr(response, "status_code", 200)
+                status_code = response.status_code
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
-                if is_transient_error and attempt < max_attempts - 1:
-                    delay = policy.calculate_delay(attempt)
-                    if status_code == HTTPStatus.TOO_MANY_REQUESTS and policy.respect_retry_after:
-                        retry_after = response.headers.get("Retry-After")
-                        if retry_after and retry_after.isdigit():
-                            delay = min(float(retry_after), policy.max_delay)
+                if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
+                    delay = self._compute_retry_delay(policy, status_code, response, attempt)
+                    if hasattr(response, "close"):
+                        with contextlib.suppress(Exception):
+                            response.close()
 
                     logger.warning(
                         "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
@@ -542,25 +778,12 @@ class Endpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-                    self._reset_stream_pointers(files)
                     time.sleep(delay)
                     continue
 
-                is_error = isinstance(status_code, int) and status_code >= _HTTP_ERROR_THRESHOLD
-                if is_error:
-                    logger.error(
-                        "API Error %s | %s %s",
-                        status_code,
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-                else:
-                    logger.debug(
-                        "API Success %s | %s %s",
-                        status_code,
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
+                self._log_response_status(
+                    status_code, safe_method, safe_url_for_log, is_async=False
+                )
                 break
 
             except requests.RequestException as e:
@@ -576,7 +799,7 @@ class Endpoint(BaseEndpoint):
                 ):
                     self._handle_api_error(e, safe_method, target_url)
 
-                if attempt < max_attempts - 1:
+                if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
 
                     logger.warning(
@@ -585,8 +808,6 @@ class Endpoint(BaseEndpoint):
                         delay,
                         safe_url_for_log,
                     )
-
-                    self._reset_stream_pointers(files)
 
                     time.sleep(delay)
 
@@ -822,7 +1043,11 @@ class Endpoint(BaseEndpoint):
                 except requests.HTTPError as exc:
                     raise ApiError(exc.response) from exc
 
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError as exc:
+                msg = f"Invalid JSON in paginated response: {exc}"
+                raise ApiError(msg) from exc
             if not isinstance(data, dict):
                 break
             items = data.get("items") or []
@@ -832,22 +1057,19 @@ class Endpoint(BaseEndpoint):
 
             paging_dict = data.get("paging") or {}
             next_url = paging_dict.get("next")
-            if not next_url or not items or next_url == prev_url:
+            current_url = getattr(response, "url", None)
+            if (
+                not next_url
+                or not items
+                or next_url == prev_url
+                or (current_url is not None and str(next_url) == str(current_url))
+            ):
                 break
             prev_url = next_url
 
             # Mailgun returns a full URL. Parse it to extract just the new pagination parameters
             # (like 'page' or 'url') so the next self.get() call works correctly.
-            query_params = parse_qs(urlparse(next_url).query)
-            for k, v in query_params.items():
-                if not v:
-                    continue
-
-                orig_ref = initial_filters.get(k, current_filters.get(k))
-                if orig_ref is not None:
-                    current_filters[k] = self._cast_query_param(orig_ref, v)
-                else:
-                    current_filters[k] = v[0] if len(v) == 1 else v
+            self._advance_pagination_filters(next_url, initial_filters, current_filters)
 
 
 # ==============================================================================
@@ -865,7 +1087,7 @@ class AsyncEndpoint(BaseEndpoint):
         url: dict[str, Any],
         headers: dict[str, str],
         auth: tuple[str, str] | None,
-        client: httpx2.AsyncClient | None = None,
+        client: _httpx2_mod.AsyncClient | None = None,
         timeout: TimeoutType = 60,
         *,
         dry_run: bool = False,
@@ -879,9 +1101,15 @@ class AsyncEndpoint(BaseEndpoint):
             client: Optional httpx2.AsyncClient instance to reuse.
             timeout: Base request timeout.
             dry_run: Execution sandbox flag.
+
+        Raises:
+            ImportError: If the optional ``httpx2`` dependency is not installed.
         """
+        if httpx2 is None:
+            msg = "AsyncEndpoint requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
+            raise ImportError(msg)
         super().__init__(url, headers, auth, timeout=timeout, dry_run=dry_run)
-        self._client = client or httpx2.AsyncClient()
+        self._client = client
 
     async def api_call(  # noqa: PLR0912, PLR0914, PLR0915
         self,
@@ -938,6 +1166,9 @@ class AsyncEndpoint(BaseEndpoint):
         if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # noqa: PLR2004
             safe_timeout = httpx2.Timeout(safe_timeout[1], connect=safe_timeout[0])
 
+        safe_kwargs.pop("proxies", None)
+        safe_kwargs.pop("cert", None)
+
         request_kwargs: dict[str, Any] = {
             "method": safe_method.upper(),
             "url": target_url,
@@ -960,28 +1191,35 @@ class AsyncEndpoint(BaseEndpoint):
         if files is not None:
             request_kwargs["files"] = files
 
-        policy = getattr(self, "retry_policy", None) or RetryPolicy()
+        policy = self.retry_policy or RetryPolicy()
         max_attempts = policy.max_retries + 1
 
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
         logger.debug("Sending Async Request: %s %s", safe_method.upper(), safe_url_for_log)
 
+        stream_snapshots = self._snapshot_stream_offsets(files)
+        has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
         for attempt in range(max_attempts):
+            if attempt > 0:
+                self._rewind_streams(stream_snapshots)
             try:
-                response = await self._client.request(**request_kwargs)
+                if self._client is not None:
+                    response = await self._client.request(**request_kwargs)
+                else:
+                    tls_ctx = SecurityGuard.create_tls_context()
+                    async with httpx2.AsyncClient(verify=tls_ctx) as temp_client:
+                        response = await temp_client.request(**request_kwargs)
 
-                status_code = getattr(response, "status_code", 200)
+                status_code = response.status_code
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
-                if is_transient_error and attempt < max_attempts - 1:
-                    delay = policy.calculate_delay(attempt)
-
-                    if status_code == HTTPStatus.TOO_MANY_REQUESTS and policy.respect_retry_after:
-                        retry_after = response.headers.get("Retry-After")
-                        if retry_after and retry_after.isdigit():
-                            delay = min(float(retry_after), policy.max_delay)
+                if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
+                    delay = self._compute_retry_delay(policy, status_code, response, attempt)
+                    if hasattr(response, "aclose"):
+                        with contextlib.suppress(Exception):
+                            await response.aclose()
 
                     logger.warning(
                         "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
@@ -991,34 +1229,22 @@ class AsyncEndpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-                    self._reset_stream_pointers(files)
                     await asyncio.sleep(delay)
                     continue
 
-                is_error = isinstance(status_code, int) and status_code >= _HTTP_ERROR_THRESHOLD
-                if is_error:
-                    logger.error(
-                        "API Async Error %s | %s %s",
-                        status_code,
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-                else:
-                    logger.debug(
-                        "API Async Success %s | %s %s",
-                        status_code,
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
+                self._log_response_status(status_code, safe_method, safe_url_for_log, is_async=True)
 
                 break
 
-            except httpx2.RequestError as e:
-                # Protocol and decoding violations are non-transient; do not retry
-                if isinstance(e, (httpx2.UnsupportedProtocol, httpx2.DecodingError)):
+            except (httpx2.RequestError, httpx2.InvalidURL) as e:
+                # Protocol, URL, and decoding violations are non-transient; do not retry
+                if isinstance(
+                    e,
+                    (httpx2.UnsupportedProtocol, httpx2.DecodingError, httpx2.InvalidURL),
+                ):
                     self._handle_api_error(e, safe_method, target_url)
 
-                if attempt < max_attempts - 1:
+                if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
 
                     logger.warning(
@@ -1029,8 +1255,6 @@ class AsyncEndpoint(BaseEndpoint):
                         policy.max_retries,
                         safe_url_for_log,
                     )
-
-                    self._reset_stream_pointers(files)
 
                     await asyncio.sleep(delay)
 
@@ -1265,7 +1489,11 @@ class AsyncEndpoint(BaseEndpoint):
                 except httpx2.HTTPStatusError as exc:
                     raise ApiError(exc.response) from exc
 
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError as exc:
+                msg = f"Invalid JSON in paginated response: {exc}"
+                raise ApiError(msg) from exc
             # Stop if response payload is not a valid JSON mapping (e.g. error list or gateway shock)
             if not isinstance(data, dict):
                 break
@@ -1276,19 +1504,16 @@ class AsyncEndpoint(BaseEndpoint):
 
             paging_dict = data.get("paging") or {}
             next_url = paging_dict.get("next")
-            if not next_url or not items or next_url == prev_url:
+            current_url = getattr(response, "url", None)
+            if (
+                not next_url
+                or not items
+                or next_url == prev_url
+                or (current_url is not None and str(next_url) == str(current_url))
+            ):
                 break
             prev_url = next_url
 
             # Mailgun returns a full URL. Parse it to extract just the new pagination parameters
             # (like 'page' or 'url') so the next self.get() call works correctly.
-            query_params = parse_qs(urlparse(next_url).query)
-            for k, v in query_params.items():
-                if not v:
-                    continue
-
-                orig_ref = initial_filters.get(k, current_filters.get(k))
-                if orig_ref is not None:
-                    current_filters[k] = self._cast_query_param(orig_ref, v)
-                else:
-                    current_filters[k] = v[0] if len(v) == 1 else v
+            self._advance_pagination_filters(next_url, initial_filters, current_filters)

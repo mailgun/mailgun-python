@@ -4,8 +4,8 @@
 
 | Version  | Supported          |
 | -------- | ------------------ |
-| 1.10.x   | :white_check_mark: |
-| < 1.10.0 | :x:                |
+| 1.11.x   | :white_check_mark: |
+| < 1.11.0 | :x:                |
 
 # Vulnerability Disclosure
 
@@ -61,3 +61,13 @@ At this point, we will publicise the release.
 
 We will also explicitly mention which commits contain the fix to make it easier for other distributors and users to
 easily patch their own versions of mailgun if upgrading is not an option.
+
+## Transport Security & Post-Quantum Cryptography (NSA Dec 2026 Advisory)
+
+In alignment with the [NSA December 2, 2026 Post-Quantum Cryptography advisory](https://words.filippo.io/nsa-advisory/), `mailgun-python` hardens outbound TLS connections in `mailgun.security` (`SecurityGuard.create_tls_context`, `SecureHTTPAdapter`, `Client`, and `AsyncClient`):
+
+- **Minimum TLS 1.2 & Hardened Ciphers:** `TLSv1_2` minimum protocol version, `OP_NO_COMPRESSION`, and an AEAD-first TLS 1.2 cipher suite (`ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:!aNULL:!eNULL:!MD5:!3DES:!RC4:!SHA1:!kRSA`).
+- **Key-Exchange Group Prioritization:** When supported by the underlying Python/OpenSSL build (`SSLContext.get_groups()` / `SSLContext.set_groups()`), `PREFERRED_TLS_GROUPS_DEFAULT` prioritizes post-quantum ML-KEM hybrids and 384-bit+ curves (`SecP384r1MLKEM1024`, `X25519MLKEM768`, `X448MLKEM1024`, `SecP256r1MLKEM768`, `secp384r1`, `secp521r1`, `X448`, `X25519`, `prime256v1`). Older OpenSSL builds gracefully no-op without calling single-curve `set_ecdh_curve`.
+- **Strict PQC / P-384 Mode:** Set `MAILGUN_TLS_STRICT_PQC=1` or pass `allow_256bit_ecc=False` to `SecurityGuard.create_tls_context(allow_256bit_ecc=False)` to use `PREFERRED_TLS_GROUPS_STRICT`, omitting standalone 256-bit classical curves (`SecP256r1MLKEM768`, `X25519`, `prime256v1`).
+- **Custom `ssl_context` & Verification Enforcement:** Both `Client(..., ssl_context=...)` and `AsyncClient(..., ssl_context=...)` accept a custom `ssl.SSLContext`. `SecurityGuard.resolve_tls_verify()` strictly rejects `verify=False` and `verify=None` (CWE-295), and `SecureHTTPAdapter.cert_verify()` isolates custom CA/client-cert contexts per connection without mutating shared cached contexts.
+- **Webhook Verification Unaffected:** Mailgun webhook signature verification (`SecurityGuard.verify_webhook`, `mailgun.webhooks`) uses symmetric HMAC-SHA256, which retains 128-bit+ quantum resistance against Grover's algorithm and is unaffected by ECC/asymmetric key-exchange deprecation.

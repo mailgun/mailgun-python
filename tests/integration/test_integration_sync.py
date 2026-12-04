@@ -20,6 +20,15 @@ import pytest
 from mailgun.client import Client
 
 
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        not (os.environ.get("APIKEY") and os.environ.get("DOMAIN")),
+        reason="APIKEY and DOMAIN environment variables are required for live network tests.",
+    ),
+]
+
+
 class MessagesTests(unittest.TestCase):
     """Tests for Mailgun Messages API.
 

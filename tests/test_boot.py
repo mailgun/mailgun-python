@@ -1,5 +1,6 @@
 """Performance and boot speed profiling tests for the Mailgun SDK."""
 
+import os
 import subprocess
 import sys
 import time
@@ -34,6 +35,16 @@ print("\\n--- TOP 20 TIME-CONSUMING OPERATIONS ---")
 stats.print_stats(20)
 """
 
+        # Strip coverage subprocess hooks so cold-boot stays < 1.0s under pytest --cov
+        clean_env = os.environ.copy()
+        for key in (
+            "COV_CORE_SOURCE",
+            "COV_CORE_CONFIG",
+            "COV_CORE_DATAFILE",
+            "COVERAGE_PROCESS_START",
+        ):
+            clean_env.pop(key, None)
+
         start_time = time.perf_counter()
 
         # Execute the script in a sterile subprocess to bypass pytest's sys.modules cache
@@ -42,6 +53,7 @@ stats.print_stats(20)
             capture_output=True,
             text=True,
             check=True,
+            env=clean_env,
         )
 
         end_time = time.perf_counter()

@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import atheris
 import requests
@@ -81,16 +82,19 @@ def TestOneInput(data: bytes) -> None:
 
     with (
         Path(os.devnull).open("w") as devnull,
-        contextlib.redirect_stdout(
-            devnull,
-        ),
+        contextlib.redirect_stdout(devnull),
         contextlib.redirect_stderr(devnull),
+        patch("time.sleep", return_value=None),
     ):
         try:
             target_method = fdp.PickValueInList(_HTTP_METHODS)
+            fuzzed_base = fdp.ConsumeUnicodeNoSurrogates(40) or "https://api.mailgun.net/v3/"
             client.messages.api_call(
+                auth=("api", "test-key"),
                 method=target_method,
-                url=fdp.ConsumeUnicodeNoSurrogates(40) or "https://api.mailgun.net/v3/messages",
+                url={"base": fuzzed_base, "keys": ["messages"]},
+                headers={"User-agent": "mailgun-fuzzer/1.0"},
+                domain="fuzz.test",
                 data={"message": fdp.ConsumeUnicodeNoSurrogates(20)},
             )
         except (
@@ -102,6 +106,7 @@ def TestOneInput(data: bytes) -> None:
             requests.RequestException,
             json.JSONDecodeError,
         ):
+            # Expected evil-server protocol/decoding failures are part of the fuzz oracle.
             pass
         except Exception as exc:
             raise RuntimeError(

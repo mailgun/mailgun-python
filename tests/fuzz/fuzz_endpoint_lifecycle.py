@@ -132,6 +132,7 @@ def TestOneInput(data: bytes) -> None:
         UnicodeDecodeError,
         ValueError,
     ):
+        # Expected lifecycle/validation errors on fuzzed domain IDs are suppressed.
         pass
     except Exception as exc:
         raise RuntimeError(

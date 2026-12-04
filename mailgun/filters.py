@@ -3,13 +3,18 @@ import re
 from typing import Any, Final
 
 
+_filter_logger = logging.getLogger(__name__)
+
+
 class RedactingFilter(logging.Filter):
     """Centralized Log Sanitization Filter (CWE-316, CWE-117).
 
     Scrubs Mailgun private and public key patterns before emitting to logs.
     """
 
-    SECRET_PATTERN: Final[re.Pattern[str]] = re.compile(r"(key-|pubkey-)[\w\-]+")
+    SECRET_PATTERN: Final[re.Pattern[str]] = re.compile(
+        r"(key-|pubkey-|Bearer\s+|Basic\s+)[\w\-+/=]+"
+    )
     MAX_REDACTION_DEPTH: Final[int] = 5
 
     # Standard LogRecord attributes to ignore for maximum performance
@@ -121,8 +126,8 @@ class RedactingFilter(logging.Filter):
             if hasattr(data, "_fields"):  # Safely unpack NamedTuples
                 try:
                     return type(data)(*(self._deep_redact(item, depth + 1) for item in data))
-                except Exception:  # ruff: ignore[blind-except, try-except-pass]
-                    pass
+                except (TypeError, ValueError):
+                    return tuple(self._deep_redact(item, depth + 1) for item in data)
             return tuple(self._deep_redact(item, depth + 1) for item in data)
         except Exception:  # ruff: ignore[blind-except]
             return data
@@ -139,21 +144,15 @@ class RedactingFilter(logging.Filter):
         """
         try:
             if hasattr(data, "model_dump") and callable(data.model_dump):
-                try:
-                    return self._deep_redact(data.model_dump(), depth + 1)
-                except Exception:  # ruff: ignore[blind-except, try-except-pass]
-                    pass
-        except Exception:  # ruff: ignore[blind-except, try-except-pass]
-            pass
+                return self._deep_redact(data.model_dump(), depth + 1)
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            _filter_logger.debug("RedactingFilter: model_dump() failed during log sanitization.")
 
         try:
             if hasattr(data, "__dict__"):
-                try:
-                    return self._deep_redact(vars(data), depth + 1)
-                except Exception:  # ruff: ignore[blind-except, try-except-pass]
-                    pass
-        except Exception:  # ruff: ignore[blind-except, try-except-pass]
-            pass
+                return self._deep_redact(vars(data), depth + 1)
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            _filter_logger.debug("RedactingFilter: vars() failed during log sanitization.")
 
         try:
             str_val = str(data)
@@ -191,8 +190,8 @@ class RedactingFilter(logging.Filter):
                 return self._redact_tuple(data, depth)
 
             return self._redact_object(data, depth)
-        except Exception:  # ruff: ignore[blind-except, try-except-pass]
-            pass
+        except (TypeError, ValueError, AttributeError, RuntimeError):
+            _filter_logger.debug("RedactingFilter: fallback to unredacted data.")
 
         return data
 
@@ -206,9 +205,11 @@ class RedactingFilter(logging.Filter):
             True to allow the record to be logged.
         """
         try:
-            # 1. Redact primary message
+            # 1. Redact primary message (including non-str dict/list payloads)
             if isinstance(record.msg, str):
                 record.msg = self._redact_str(record.msg)
+            elif record.msg is not None:
+                record.msg = self._deep_redact(record.msg, 0)
 
             # 2. Redact tuple/dict args WITHOUT changing their types
             raw_args: Any = record.args
@@ -222,12 +223,15 @@ class RedactingFilter(logging.Filter):
                 else:
                     record.args = self._deep_redact(raw_args, 0)
 
+            if isinstance(record.exc_text, str):
+                record.exc_text = self._redact_str(record.exc_text)
+
             # 3. Redact dynamically injected 'extra' attributes
             extra_keys = [k for k in list(record.__dict__.keys()) if k not in self._STANDARD_ATTRS]
             for attr_name in extra_keys:
                 record.__dict__[attr_name] = self._deep_redact(record.__dict__[attr_name], 0)
-        except Exception:  # ruff: ignore[blind-except, try-except-pass]
+        except (TypeError, ValueError, AttributeError, KeyError, RuntimeError):
             # Never let logging filters crash application execution
-            pass
+            return True
 
         return True

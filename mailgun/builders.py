@@ -74,7 +74,7 @@ class ChunkedStreamer:
         if self._eof:
             return b""
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
 
         chunk = self._file.read(size)
 
@@ -98,8 +98,10 @@ class ChunkedStreamer:
             The new absolute stream position in bytes.
         """
         self._eof = False
+        if offset == 0 and whence == 0 and self._file is not None:
+            self.close()
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
         return self._file.seek(offset, whence)
 
     def tell(self) -> int:
@@ -121,7 +123,7 @@ class ChunkedStreamer:
         try:
             # Sync the iterator with the class-level _file descriptor
             if self._file is None:
-                self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+                self._file = SecurityGuard.open_safe_file(self._file_path)
 
             while True:
                 chunk = self._file.read(self.chunk_size)
@@ -142,7 +144,7 @@ class ChunkedStreamer:
         try:
             if self._file is None:
                 # Offload the blocking open() call to a thread pool
-                self._file = await asyncio.to_thread(Path(self._file_path).open, "rb")
+                self._file = await asyncio.to_thread(SecurityGuard.open_safe_file, self._file_path)
 
             while True:
                 # Offload the blocking read() call to a thread pool
@@ -189,6 +191,7 @@ class MailgunMessageBuilder:
 
     def __init__(self, from_email: str) -> None:
         """Initialize the builder with a sender email."""
+        SecurityGuard.validate_no_control_characters(from_email, "From Email")
         self._payload: dict[str, Any] = {"from": from_email, "to": []}
         self._files: list[tuple[str, FileTuple]] = []
         self._idempotency_safe: bool = True  # Enabled by default
@@ -262,6 +265,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(template, "Template")
         self._payload["template"] = template
         return self
 
@@ -271,11 +275,13 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(key, "Custom Variable Key")
         # Complex types must be serialized
         if isinstance(value, (dict, list)):
             safe_val = json.dumps(value, separators=(",", ":"), default=str)
         else:
             safe_val = str(value)
+            SecurityGuard.validate_no_control_characters(safe_val, "Custom Variable Value")
         self._payload[f"v:{key}"] = safe_val
         return self
 
@@ -296,7 +302,10 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(key, "Option Key")
         safe_val = "yes" if value is True else "no" if value is False else value
+        if isinstance(safe_val, str):
+            SecurityGuard.validate_no_control_characters(safe_val, "Option Value")
         self._payload[f"o:{key}"] = safe_val
         return self
 
@@ -322,8 +331,9 @@ class MailgunMessageBuilder:
         if not content_type:
             content_type = "application/octet-stream"
 
-        # 3. Read into memory for the multipart payload
-        file_bytes = path.read_bytes()
+        # 3. Read into memory for the multipart payload without following symlinks (CWE-59)
+        with SecurityGuard.open_safe_file(path) as safe_file:
+            file_bytes = safe_file.read()
         self._files.append(("attachment", (path.name, file_bytes, content_type)))
 
         return self
@@ -396,7 +406,8 @@ class MailgunMessageBuilder:
         if not content_type:
             content_type = "application/octet-stream"
 
-        file_bytes = path.read_bytes()
+        with SecurityGuard.open_safe_file(path) as safe_file:
+            file_bytes = safe_file.read()
 
         self._files.append(("inline", (target_cid, file_bytes, content_type)))
 

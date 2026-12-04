@@ -11,6 +11,31 @@ from mailgun.endpoints import build_path_from_keys
 from mailgun.security import SecurityGuard
 
 
+def _handle_suppression(
+    url: dict[str, Any],
+    domain: str | None,
+    address_key: str,
+    kwargs: dict[str, Any],
+) -> str:
+    """Build URL for a domain-scoped suppression resource with optional address.
+
+    Returns:
+        The final URL for the suppression endpoint.
+    """
+    final_keys = build_path_from_keys(url.get("keys", []))
+    base_url = str(url.get("base", "")).rstrip("/")
+
+    # CWE-20/22: Sanitize domain boundary
+    safe_domain = SecurityGuard.sanitize_path_segment(domain) if domain else ""
+    base = f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
+
+    addr_val = kwargs.get(address_key)
+    if addr_val is not None:
+        safe_addr = SecurityGuard.sanitize_path_segment(addr_val)
+        return f"{base}/{safe_addr}"
+    return base
+
+
 def handle_bounces(
     url: dict[str, Any],
     domain: str | None,
@@ -28,17 +53,7 @@ def handle_bounces(
     Returns:
         The final URL for the Bounces endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url.get("base", "")).rstrip("/")
-
-    # CWE-20/22: Sanitize domain boundary
-    safe_domain = SecurityGuard.sanitize_path_segment(domain) if domain else ""
-    base = f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
-
-    if "bounce_address" in kwargs:
-        safe_addr = SecurityGuard.sanitize_path_segment(kwargs["bounce_address"])
-        return f"{base}/{safe_addr}"
-    return base
+    return _handle_suppression(url, domain, "bounce_address", kwargs)
 
 
 def handle_unsubscribes(
@@ -58,17 +73,7 @@ def handle_unsubscribes(
     Returns:
         The final URL for the Unsubscribes endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url.get("base", "")).rstrip("/")
-
-    # CWE-20/22: Sanitize domain boundary
-    safe_domain = SecurityGuard.sanitize_path_segment(domain) if domain else ""
-    base = f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
-
-    if "unsubscribe_address" in kwargs:
-        safe_addr = SecurityGuard.sanitize_path_segment(kwargs["unsubscribe_address"])
-        return f"{base}/{safe_addr}"
-    return base
+    return _handle_suppression(url, domain, "unsubscribe_address", kwargs)
 
 
 def handle_complaints(
@@ -88,17 +93,7 @@ def handle_complaints(
     Returns:
         The final URL for the Complaints endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url.get("base", "")).rstrip("/")
-
-    # CWE-20/22: Sanitize domain boundary
-    safe_domain = SecurityGuard.sanitize_path_segment(domain) if domain else ""
-    base = f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
-
-    if "complaint_address" in kwargs:
-        safe_addr = SecurityGuard.sanitize_path_segment(kwargs["complaint_address"])
-        return f"{base}/{safe_addr}"
-    return base
+    return _handle_suppression(url, domain, "complaint_address", kwargs)
 
 
 def handle_whitelists(
@@ -118,14 +113,4 @@ def handle_whitelists(
     Returns:
         The final URL for the Whitelists endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url.get("base", "")).rstrip("/")
-
-    # CWE-20/22: Sanitize domain boundary
-    safe_domain = SecurityGuard.sanitize_path_segment(domain) if domain else ""
-    base = f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
-
-    if "whitelist_address" in kwargs:
-        safe_addr = SecurityGuard.sanitize_path_segment(kwargs["whitelist_address"])
-        return f"{base}/{safe_addr}"
-    return base
+    return _handle_suppression(url, domain, "whitelist_address", kwargs)

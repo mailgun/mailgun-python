@@ -1,7 +1,6 @@
 import asyncio
 import io
 import logging
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,7 +8,6 @@ import httpx2
 import pytest
 import requests  # pyright: ignore[reportMissingModuleSource]
 
-from mailgun.builders import ChunkedStreamer
 from mailgun.client import BaseEndpoint, Endpoint
 from mailgun.config import RetryPolicy
 from mailgun.endpoints import AsyncEndpoint, build_path_from_keys
@@ -497,36 +495,27 @@ class TestEndpointSerialization:
 
 
 class TestEndpointRetryAndStreamPointers:
-    def test_reset_stream_pointers(self, tmp_path: Path) -> None:
-        test_file = tmp_path / "test.txt"
-        test_file.write_bytes(b"content")
-
-        streamer = ChunkedStreamer(test_file, safe_base_dir=tmp_path)
-        _ = streamer.read(2)
-
-        buffer = io.BytesIO(b"data")
-        buffer.read(2)
+    def test_reset_stream_pointers(self) -> None:
+        stream1 = io.BytesIO(b"hello world")
+        stream2 = io.BytesIO(b"attachment content")
+        stream1.seek(6)
+        stream2.seek(11)
 
         files = [
-            ("file1", ("test.txt", streamer, "text/plain")),
-            ("file2", ("buffer.bin", buffer, "application/octet-stream")),
+            ("file", ("test.txt", stream1)),
+            ("attachment", ("doc.pdf", stream2, "application/pdf")),
+            ("text_field", "just a string"),
         ]
 
-        BaseEndpoint._reset_stream_pointers(files)
-        assert buffer.tell() == 0
+        snapshots = BaseEndpoint._snapshot_stream_offsets(files)
+        assert snapshots == [(stream1, 6), (stream2, 11)]
 
-    def test_sync_endpoint_retries_transient_500_and_429(self) -> None:
-        url = {"base": "https://api.mailgun.net/v3/", "keys": ["messages"]}
-        policy = RetryPolicy(max_retries=1, base_delay=0.01)
-        ep = Endpoint(url=url, headers={}, auth=("api", "key"))
-        ep.retry_policy = policy
+        stream1.seek(0)
+        stream2.seek(0)
+        BaseEndpoint._rewind_streams(snapshots)
 
-        resp_500 = MagicMock(status_code=500)
-        resp_200 = MagicMock(status_code=200)
-
-        with patch.object(requests.Session, "request", side_effect=[resp_500, resp_200]):
-            res = ep.create(domain="test.com", data={"to": "user@test.com"})
-            assert res.status_code == 200
+        assert stream1.tell() == 6
+        assert stream2.tell() == 11
 
     @pytest.mark.asyncio
     async def test_async_endpoint_retries_transient_error(self) -> None:

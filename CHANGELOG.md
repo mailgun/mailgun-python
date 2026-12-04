@@ -4,6 +4,34 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+## [1.11.0] - Unreleased
+
+### Added
+
+- **Offline Testing Kit (`mailgun.testing`):** Added `MockMailgunClient`, `MockEndpoint`, and `MockResponse` supporting both synchronous (`Client`) and asynchronous (`AsyncClient`) call patterns, request recording (`sent_requests`), queued/routed responses, and `stream()` pagination without monkeypatching HTTP internals.
+- **Webhook Verification Facade (`mailgun.webhooks`):** Added `WebhookVerificationError`, `verify_webhook_signature()`, `verify_webhook_payload()`, and `parse_webhook_event()` layered cleanly over `SecurityGuard.verify_webhook()`.
+- **PEP 484 Type Stubs & Drift Gate (`scripts/check_stubs.py`):** Added deterministic AST-based `.pyi` stub generation and `--check` verification (`mailgun/client.pyi`, `mailgun/endpoints.pyi`) with typed route properties on `Client` and `AsyncClient`.
+- **Optional `[async]` & `[speedups]` Extras (`mailgun._json`, `mailgun._httpx_compat`):** Added `optional-dependencies.async` (`httpx2>=2.7.0`), `optional-dependencies.speedups` (`orjson>=3.10.0`), and updated `optional-dependencies.all` in `pyproject.toml`; added `mailgun._json` (`dumps`/`loads`) with transparent stdlib `json` fallback; restored `mailgun._httpx_compat.HAS_HTTPX2`; and exported `DeliverabilityError` in `mailgun.__all__` and `mailgun.handlers.error_handler.__all__`.
+- **265-Path OpenAPI 3.1 Parity (`v1`–`v5`):** Expanded `mailgun.routes` and handlers (`domains_handler`, `inbox_placement_handler`, `ip_pools_handler`, `ips_handler`, `mailinglists_handler`, `templates_handler`, `default_handler`) to cover InboxReady HBLs (`monitoring_hbls`, `monitoring_hbls_events`, `inboxready_ip_addresses`, `reputationanalytics_gpt_domains_list`, `inspect_links_html_validate`, `inspect_images_html_validate`, `inbox_seedlists_filters`, `inbox_results_filters`), `v4` Domains (`domains_v4`, `domains_v4_verify`, `domains_authority_keys`), `v1`/`v3` Dynamic Pools, `v2` Thresholds (`thresholds_v2_limits`, `thresholds_v2_limits_primary`), `v1` Alerts / DKIM Management / DMARC, `v3` Address Validation, `v5` Subaccounts, `ip_pools` (`delegate`, `domains`), `ips` (`ips_ip_band`, `ips_domain`), and Templates copy/rename (`copy`, `new_template_name`, `version_name`, `new_version_name`).
+- **Transport Hardening Options (`trust_env`, `user_agent`, `warn_unclosed`):** Added `trust_env: bool = False`, validated `user_agent: str | None = None` prefixing, and `warn_unclosed: bool = True` (`weakref.finalize` `ResourceWarning`) to `BaseClient`, `Client`, and `AsyncClient`.
+- **NSA Dec 2026 PQC & ECDSA P-384 TLS Hardening (`SecurityGuard.create_tls_context`):** Added post-quantum hybrid key exchange and P-384+ elliptic curve preference (`allow_256bit_ecc: bool | None = None`, `MAILGUN_TLS_STRICT_PQC=1`) alongside custom CA `ssl_context` / `verify` isolation for sync and async transports.
+- **265-Path OpenAPI Loopback P-384 HTTPS Contract & Behavioral Suite:** Added ephemeral ECDSA P-384 (`SECP384R1` + `SHA-384`) loopback HTTPS contract and behavioral suites (`tests/integration/contracts/`, `tests/integration/local_loopback/`) verifying all 265 OpenAPI paths / 411 operations across `Client` and `AsyncClient`, `429 Retry-After` stream rewind (`BytesIO`, `ChunkedStreamer`), `Idempotency-Key` preservation, webhook HMAC-SHA256 verification, and 1:1 sync/async AST parity.
+- **Quality, Coverage, Mutation & Fuzzing Gates:** Enforced `>=98%` per-file branch coverage (`scripts/check_per_file_coverage.py`), `mutmut` mutation testing (`scripts/run_mutmut_gate.py`), CodeQL hygiene (`scripts/check_codeql_hygiene.py`), and extended ClusterFuzzLite Atheris harnesses (`fuzz_openapi_265_routes.py`, `fuzz_json_and_retry_after.py`, `fuzz_tls_and_attachments.py`) with deterministic `fuzz.dict` harvesting.
+- **Multi-Arch CI, SBOM & Migration Guide:** Added `ubuntu-24.04-arm`, `windows-11-arm` (native ARM64 via `actions/setup-python`), experimental Python `3.15`, and `[async,speedups]`/sync-only verification jobs to `.github/workflows/commit_checks.yaml`; added CycloneDX 1.5 SBOM + SLSA v1.2 build provenance + OIDC-ready permissions to `.github/workflows/publish.yml`; enforced `persist-credentials: false` across CI/security/publish checkout steps; added `explicit_package_bases = true` under `[tool.mypy]` in `pyproject.toml`; added `MIGRATION.md`; and unblocked Conda packaging by removing `httpx2` from mandatory runtime dependencies in `conda.recipe/meta.yaml` and `environment.yaml`.
+
+### Changed
+
+- **PEP 562 Lazy Top-Level Exports (`mailgun/__init__.py`):** Deferred loading of `requests`, `httpx2`, `mailgun.client`, `mailgun.endpoints`, and `mailgun.builders` until attribute access, reducing `import mailgun` cold-start overhead.
+- **Declarative Handler Dispatch & Complexity Reduction:** Replaced `_load_handler`'s branching chain with `_HANDLER_REGISTRY` in `mailgun/endpoints.py`, consolidated shared retry/logging/pagination helpers on `BaseEndpoint` and `BaseClient`, and decomposed `IdempotencyGuard.generate_key()` in `mailgun/security.py`.
+- **Packaging & Release Gating:** Upgraded PyPI classifier to `Development Status :: 5 - Production/Stable`, configured `[tool.pytest.ini_options]` (`asyncio_mode = "auto"`), and preserved `is_stable == 'true'` gating in `.github/workflows/publish.yml` so pre-releases publish only to TestPyPI while stable GitHub releases publish to PyPI and attach the CycloneDX SBOM.
+
+### Fixed
+
+- **Stream-Rewind Retry Safety (`mailgun/endpoints.py`):** Added `_snapshot_stream_offsets()`, `_rewind_streams()`, and `_has_unseekable_stream()` in `BaseEndpoint` so seekable attachment streams rewind to their original offset before each retry and unseekable streams skip retries safely.
+- **Optional `httpx2` Transport:** Sync `Client` now works with `requests` alone; `AsyncClient` / `AsyncEndpoint` raise an actionable `ImportError` recommending `pip install "mailgun[async]"` only when instantiated without `httpx2`.
+- **Routing & Handler Fixes:** Fixed `_get_cached_route_data` longest-prefix matching for multi-word underscore routes (`preview_v2_*`, `reputationanalytics_v2_*`, `ip_pools_*`, `dynamic_pools_*`, `ip_warmups_*`, `ip_whitelist_*`, `maverick_score_*`), `bounce_classification` JSON `Content-Type` headers, `address` validation dispatch through `handle_address_validate`, `domains` `v2` (`x509`) resolution, and `handle_ips` / `handle_ippools` URL segment ordering.
+- **Security & Example Hygiene:** Replaced silent `except Exception: pass` blocks in `mailgun/filters.py` and added explicit `timeout=30` bounds to `openssl` subprocess calls in `mailgun/examples/`.
+
 ## [1.10.0] - 2026-10-21
 
 ### Changed

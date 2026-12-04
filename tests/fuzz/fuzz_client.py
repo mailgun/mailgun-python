@@ -102,6 +102,7 @@ def TestOneInput(data: bytes) -> None:
         json.JSONDecodeError,
         requests.RequestException,
     ):
+        # Expected validation/routing errors for fuzzed client inputs are suppressed.
         pass
     except Exception as e:
         raise RuntimeError(f"UNHANDLED CRASH in Client execution: {type(e).__name__} - {e}") from e

@@ -28,6 +28,7 @@ Check out all the resources and Python code examples in the official
     - [AsyncClient](#asyncclient)
   - [Usage](#usage)
     - [Logging Debugging and Secure Redaction](#logging-debugging-and-secure-redaction)
+    - [Client Configuration & Transport Hardening](#client-configuration--transport-hardening)
     - [Timeout Configuration](#timeout-configuration)
     - [Exactly-Once Delivery & Retry Policies](#exactly-once-delivery--retry-policies)
     - [API Response Codes](#api-response-codes)
@@ -134,8 +135,8 @@ Check out all the resources and Python code examples in the official
 
 ## Compatibility
 
-This SDK is compatible with Python **3.11+**. It is tested up to 3.14 (including).
-It guarantees cross-platform compatibility across Linux, macOS, and Windows.
+This SDK is compatible with Python **3.11+**. It is tested up to 3.14 (including), with experimental Python 3.15 CI verification.
+It guarantees cross-platform compatibility across Linux (`x86_64` and `ubuntu-24.04-arm`), macOS, and Windows (`x86_64` and `windows-11-arm`).
 
 ## Requirements
 
@@ -145,21 +146,36 @@ To build the `mailgun` package from the sources you need `setuptools` (as a buil
 
 ### Runtime dependencies
 
-At runtime the package requires `requests >=2.33.0`. For async support, it requires `httpx2 >=2.7.0`.
+At runtime the package requires `requests >=2.33.0`. Optional extras include:
+
+- `[async]`: `httpx2 >=2.7.0` for `AsyncClient` / `AsyncEndpoint`.
+- `[speedups]`: `orjson >=3.10.0` for accelerated JSON encoding/decoding via `mailgun._json` (transparently falls back to stdlib `json`).
+- `[all]`: installs `[async]`, `[speedups]`, `pydantic >=2.13.4`, and `fastapi >=0.100.0`.
 
 ### Test dependencies
 
-For running test you need `pytest >=9.0.3`, `pytest-asyncio`, and `responses` at least. Make sure to provide the environment variables from [Authentication](#authentication).
+For running tests you need `pytest >=9.0.3`, `pytest-asyncio`, and `responses` at least. Make sure to provide the environment variables from [Authentication](#authentication).
 
 ## Installation
 
 ### pip install
 
-Use the below command to install the Mailgun SDK for Python:
+Use the below command to install the Mailgun SDK for Python (synchronous `Client`):
 
 ```bash
 pip install mailgun
 ```
+
+To enable `AsyncClient` (`httpx2` HTTP/2 transport) and/or `orjson` speedups:
+
+```bash
+pip install "mailgun[async]"
+pip install "mailgun[speedups]"
+pip install "mailgun[async,speedups]"
+pip install "mailgun[all]"
+```
+
+For offline unit testing and webhook verification helpers, import `MockMailgunClient` (`mailgun.testing`) and `verify_webhook_payload` / `parse_webhook_event` (`mailgun.webhooks`) directly from `mailgun` (loaded lazily via PEP 562). See [MIGRATION.md](MIGRATION.md) for `v1.10.x` -> `v1.11.0` details.
 
 #### git clone & pip install locally
 
@@ -354,6 +370,28 @@ with Client(auth=("api", "key-super-secret-12345")) as client:
     client.domains.get(domain=os.environ["DOMAIN"])
 ```
 
+### Client Configuration & Transport Hardening
+
+Both `Client` and `AsyncClient` expose security and lifecycle controls via keyword-only parameters:
+
+- **`trust_env: bool = False`**: Isolated by default so ambient `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, or `.netrc` settings are not inherited unexpectedly. Pass `trust_env=True` to opt in to environment proxy/.netrc resolution.
+- **`user_agent: str | None = None`**: Prepends a CRLF-validated custom prefix to the SDK `User-Agent` header.
+- **`warn_unclosed: bool = True`**: Registers a `weakref.finalize` guard that emits a `ResourceWarning` if the client is garbage-collected without calling `.close()` / `.aclose()` or exiting a context manager. Pass `warn_unclosed=False` to disable.
+- **`ssl_context: ssl.SSLContext | None = None` (NSA Dec 2026 PQC / P-384 TLS Hardening)**: Both clients enforce TLS 1.2+ and prefer post-quantum hybrid key exchange and P-384+ curves via `SecurityGuard.create_tls_context(ca_bundle=..., allow_256bit_ecc=...)` (or `MAILGUN_TLS_STRICT_PQC=1` to disallow 256-bit ECC).
+
+```python
+import os
+from mailgun import Client
+
+with Client(
+    auth=("api", os.environ["APIKEY"]),
+    trust_env=False,
+    user_agent="billing-worker/2.1",
+    warn_unclosed=True,
+) as client:
+    client.domains.get()
+```
+
 ### Timeout Configuration
 
 By default, the SDK relies on the underlying HTTP client's standard timeouts. To prevent uncontrolled resource consumption (CWE-400) in high-throughput production environments, you can enforce strict global timeouts.
@@ -373,7 +411,7 @@ with Client(auth=("api", "your-key"), timeout=(3.5, 15.0)) as client:
 
 ### Exactly-Once Delivery & Retry Policies
 
-Configure resilient retries using exponential backoff and jitter alongside `IdempotencyGuard` to prevent duplicate billing during transient partitions:
+Configure resilient retries using exponential backoff and jitter alongside `IdempotencyGuard` to prevent duplicate billing during transient partitions. When uploading attachments via `files`, the SDK automatically snapshots seekable stream offsets and rewinds them before each retry; requests with unseekable streams skip retries to prevent truncated multipart payloads:
 
 ```python
 import os
@@ -1744,7 +1782,27 @@ with Client(auth=("api", os.environ["APIKEY"])) as client:
 
 ### Validations & Optimize APIs
 
-Thanks to the dynamic routing engine, the SDK natively supports Mailgun's supplementary APIs (like Email Validation, InboxReady, and Send Time Optimization) out of the box, automatically handling the versioning (`v4`, `v5`, etc.).
+Thanks to the dynamic routing engine, the SDK supports 265-path OpenAPI 3.1 parity across Mailgun's `v1`–`v5` APIs—including Email Validation (`v3`/`v4`), InboxReady & HBLs (`v1`/`v4`), `v4` Domains, `v1`/`v3` Dynamic Pools, `v2` Thresholds, `v1` Alerts/DKIM Management/DMARC, and `v3` Templates copy/rename (`copy=True`, `new_template_name="..."`):
+
+```python
+with Client(auth=("api", os.environ["APIKEY"])) as client:
+    # InboxReady HBLs & IP Addresses (v1)
+    hbls = client.monitoring_hbls.get()
+    ip_addrs = client.inboxready_ip_addresses.get()
+
+    # v4 Domains & v1/v3 Dynamic Pools
+    domains_v4 = client.domains_v4.get()
+    pools_v1 = client.dynamic_pools_v1_domains.get()
+
+    # v2 Thresholds & Templates copy/rename (v3)
+    limits = client.thresholds_v2_limits.get()
+    client.templates.create(domain=os.environ["DOMAIN"], template_name="welcome", copy=True)
+    client.templates.update(
+        domain=os.environ["DOMAIN"],
+        template_name="welcome",
+        new_template_name="welcome-v2",
+    )
+```
 
 #### Email validation
 
@@ -1881,6 +1939,10 @@ with Client(auth=("api", "YOUR_API_KEY")) as client:
     except DeliverabilityError as e:
         print(f"Pre-flight check failed! Risk score: {e.score}. Issues: {e.issues}")
 ```
+
+### Verification & Quality Gates
+
+The SDK is verified across **265 OpenAPI 3.1 paths (411 operations)** with 1:1 synchronous and asynchronous parity over ephemeral ECDSA P-384 loopback HTTPS, alongside `>=98%` per-file branch coverage, `mutmut` mutation testing, ClusterFuzzLite/Atheris fuzzing, and CodeQL hygiene gates.
 
 ## Contributors
 

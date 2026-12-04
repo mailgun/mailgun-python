@@ -1,4 +1,4 @@
-.PHONY: all clean clean-env clean-test clean-pyc clean-build clean-other help dev test test-unit test-integration test-debug test-cov tests-cov-fail pre-commit lint format format-docs analyze docs
+.PHONY: all clean clean-env clean-test clean-pyc clean-build clean-other help dev test test-unit test-integration test-contracts test-debug test-cov tests-cov-fail test-cov-98 test-mutation pre-commit lint lint-codeql format format-docs analyze docs
 .DEFAULT_GOAL := help
 
 # The `.ONESHELL` and setting `SHELL` allows us to run commands that require
@@ -11,7 +11,7 @@ CONDA_ACTIVATE = source $$(conda info --base)/etc/profile.d/conda.sh ; conda act
 # Ensure that we are using the python interpreter provided by the conda environment.
 PYTHON3 := "$(CONDA_PREFIX)/bin/python3"
 
-CONDA_ENV_NAME ?= mailgun
+CONDA_ENV_NAME ?= mailgun-dev
 SRC_DIR = mailgun
 TEST_DIR = tests
 SCRIPTS_DIR = scripts/
@@ -126,21 +126,33 @@ test: test-unit
 
 
 test-unit:		## run unit tests only (no API key required)
-	$(PYTHON3) -m pytest -v --capture=no $(TEST_DIR)/unit/
+	$(PYTHON3) -m pytest -v $(TEST_DIR)/unit/
 
-test-integration: check-env		## run integration tests only (requires APIKEY and DOMAIN)
-	$(PYTHON3) -m pytest -v --capture=no $(TEST_DIR)/integration/tests.py
+test-contracts:		## run offline OpenAPI 265-path and loopback HTTPS contract tests
+	$(PYTHON3) -m pytest -v -m "not network" $(TEST_DIR)/integration/
+
+test-integration: check-env		## run live integration tests (requires APIKEY and DOMAIN)
+	$(PYTHON3) -m pytest -v $(TEST_DIR)/integration/
 
 test-debug:		## run unit tests with debugging info
 	$(PYTHON3) -m pytest -vv --capture=no $(TEST_DIR)/unit/
 
-test-cov:		## check test coverage (unit tests only)
-	$(PYTHON3) -m pytest --cov-config=.coveragerc --cov=$(SRC_DIR) \
-		$(TEST_DIR)/unit/ --cov-report term-missing
+test-cov:		## check test coverage across offline suite
+	$(PYTHON3) -m pytest -m "not network" --cov=$(SRC_DIR) --cov-branch \
+		$(TEST_DIR) --cov-report term-missing
 
-test-cov-fail:		## check test coverage with fail-under (unit tests only)
-	$(PYTHON3) -m pytest --cov-config=.coveragerc --cov=$(SRC_DIR) \
-		$(TEST_DIR)/unit/ --cov-fail-under=80 --cov-report term-missing --cov-report=html
+test-cov-fail:		## check test coverage with >=98% global and per-file gates
+	$(PYTHON3) -m pytest -m "not network" --cov=$(SRC_DIR) --cov-branch \
+		$(TEST_DIR) --cov-fail-under=98 --cov-report term-missing --cov-report=json --cov-report=html
+	$(PYTHON3) scripts/check_per_file_coverage.py --min-coverage 98.0
+
+test-cov-98: test-cov-fail
+
+test-mutation:		## run mutmut mutation testing suite
+	$(PYTHON3) scripts/run_mutmut_gate.py --clean
+
+lint-codeql:		## run AST CodeQL & bot-hygiene check
+	$(PYTHON3) scripts/check_codeql_hygiene.py
 
 coverage:	## check code coverage quickly with the default Python (unit tests only)
 	coverage run --source $(SRC_DIR) -m pytest $(TEST_DIR)/unit/
@@ -170,7 +182,7 @@ format-docs:	## runs the docstring auto-formatter. Note this requires manually i
 	docconvert --in-place --config .docconvert.json $(SRC_DIR)
 
 analyze:		## runs static analyzer on the project
-	mypy --config-file=.mypy.ini --cache-dir=/dev/null $(SRC_DIR) $(TEST_DIR) $(SCRIPTS_DIR)
+	$(PYTHON3) -m mypy --config-file=pyproject.toml $(SRC_DIR) $(SCRIPTS_DIR)
 
 lint-mypy-report:
 	@mypy $(SRC_DIR) --html-report ./mypy_html

@@ -16,13 +16,12 @@ Classes:
 
 from __future__ import annotations
 
-import contextlib
 import ssl
 import warnings
+import weakref
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Final, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
-import httpx2
 import requests  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun.config import Config
@@ -31,8 +30,19 @@ from mailgun.filters import RedactingFilter
 from mailgun.security import SecretAuth, SecureHTTPAdapter, SecurityGuard
 
 
+httpx2: Any
+try:
+    import httpx2 as _httpx2_runtime
+
+    httpx2 = _httpx2_runtime
+except ImportError:  # pragma: no cover
+    httpx2 = None
+
+
 if TYPE_CHECKING:
     import types
+
+    import httpx2 as _httpx2_mod
 
 # ==============================================================================
 # 1. PUBLIC API & GLOBALS
@@ -53,11 +63,26 @@ __all__ = [
 ]
 
 
-# Constants for API error handling and logging (fixes Ruff PLR2004)
-_MAX_LOG_LENGTH: Final[int] = 500
-_AUTH_TUPLE_LEN: Final = 2
-_TIMEOUT_TUPLE_LEN: Final[int] = 2
+# Constants for API error handling and logging
 _DEFAULT_TIMEOUT = 60.0
+
+
+def _coerce_timeout(timeout: Any) -> float | tuple[float, float]:
+    """Coerce and validate timeout to a float or ``(connect, read)`` tuple within ``(0, 300]``.
+
+    Returns:
+        Validated float or ``(connect, read)`` float tuple.
+    """
+    res = SecurityGuard.sanitize_timeout(timeout)
+    if isinstance(res, tuple):
+        return (float(res[0]), float(res[1]))
+    return float(cast("float", res))
+
+
+def _emit_unclosed_warning(active_flag: list[bool], message: str) -> None:
+    """Emit ResourceWarning from weakref.finalize when the client is still active."""
+    if active_flag[0]:
+        warnings.warn(message, ResourceWarning, stacklevel=2)
 
 
 # ==============================================================================
@@ -68,25 +93,52 @@ _DEFAULT_TIMEOUT = 60.0
 class BaseClient:
     """Base class for API clients that holds common state and initialization logic."""
 
-    __slots__ = ("auth", "config", "timeout")
+    __slots__ = (
+        "__weakref__",
+        "_auth_backup",
+        "_finalizer",
+        "_finalizer_active",
+        "_ssl_context",
+        "_trust_env",
+        "_warn_unclosed",
+        "auth",
+        "config",
+        "timeout",
+    )
 
     def __init__(
         self,
         auth: tuple[str, str] | None = None,
+        *,
+        trust_env: bool = False,
+        user_agent: str | None = None,
+        warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize common client configuration and state.
 
         Args:
             auth: A tuple containing the API user and API key (e.g., ("api", "key-123")).
+            trust_env: Whether to inherit ambient proxy/netrc environment settings.
+            user_agent: Optional custom User-Agent prefix.
+            warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters, such as 'api_url'.
         """
         self.auth = SecurityGuard.validate_auth(auth)
+        self._auth_backup = self.auth
+        self._ssl_context: ssl.SSLContext | None = ssl_context
         self.config = Config(
             api_url=kwargs.get("api_url"),
             dry_run=kwargs.get("dry_run", False),
             retry_policy=kwargs.get("retry_policy"),
+            user_agent=user_agent,
         )
+        self._trust_env: bool = bool(trust_env)
+        self._warn_unclosed: bool = bool(warn_unclosed)
+        self._finalizer_active: list[bool] = [False]
+        self._finalizer: weakref.finalize[..., Any] | None = None
 
         # DX Guardrail: Constructor Deprecation Interceptions
         if "api_version" in kwargs:
@@ -104,7 +156,9 @@ class BaseClient:
                 DeprecationWarning,
                 stacklevel=2,
             )
-        self.timeout = kwargs.get("timeout", _DEFAULT_TIMEOUT)
+        self.timeout: float | tuple[float, float] = _coerce_timeout(
+            kwargs.get("timeout", _DEFAULT_TIMEOUT),
+        )
 
     def __repr__(self) -> str:
         """OWASP Secrets Management: Redact sensitive information from object representation.
@@ -130,6 +184,11 @@ class BaseClient:
         """
         return sorted(set(super().__dir__()) | self.config.available_endpoints)
 
+    @staticmethod
+    def _is_healthy_response(response: Any) -> bool:
+        """Return True when a readiness probe response has HTTP 200 OK status."""
+        return bool(hasattr(response, "status_code") and response.status_code == HTTPStatus.OK)
+
 
 # ==============================================================================
 # 2. SYNCHRONOUS IMPLEMENTATION
@@ -139,11 +198,16 @@ class BaseClient:
 class Client(BaseClient):
     """Synchronous client class."""
 
-    __slots__ = ("_session",)
+    __slots__ = ("_closed", "_session")
 
     def __init__(
         self,
         auth: tuple[str, str] | None = None,
+        *,
+        trust_env: bool = False,
+        user_agent: str | None = None,
+        warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize a new Client instance for API interaction.
@@ -153,24 +217,77 @@ class Client(BaseClient):
 
         Args:
             auth: A tuple containing the API user and API key.
+            trust_env: Whether to inherit ambient proxy/netrc environment settings.
+            user_agent: Optional custom User-Agent prefix.
+            warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters.
         """
-        super().__init__(auth=auth, **kwargs)
-        self._session = self._build_resilient_session()
+        super().__init__(
+            auth=auth,
+            trust_env=trust_env,
+            user_agent=user_agent,
+            warn_unclosed=warn_unclosed,
+            ssl_context=ssl_context,
+            **kwargs,
+        )
+        self._closed: bool = False
+        self._session: requests.Session | None = self._build_resilient_session(
+            trust_env=self._trust_env,
+            ssl_context=self._ssl_context,
+        )
+        if self._warn_unclosed:
+            self._arm_finalizer()
+
+    def _arm_finalizer(self) -> None:
+        """Register weakref.finalize to warn if Client is GC'd before close()."""
+        self._finalizer_active = [True]
+        self._finalizer = weakref.finalize(
+            self,
+            _emit_unclosed_warning,
+            self._finalizer_active,
+            "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
+        )
 
     @staticmethod
-    def _build_resilient_session() -> requests.Session:
+    def _build_resilient_session(
+        *,
+        trust_env: bool = False,
+        ssl_context: Any | None = None,
+    ) -> requests.Session:
         """Set up connection pooling and automatic retries for transient failures.
 
         Returns:
             A configured requests.Session instance.
         """
         session = requests.Session()
+        session.trust_env = trust_env
 
-        adapter = SecureHTTPAdapter(pool_connections=100, pool_maxsize=100)
+        effective_ctx = (
+            ssl_context if ssl_context is not None else SecurityGuard.create_tls_context()
+        )
+        adapter = SecureHTTPAdapter(
+            pool_connections=100,
+            pool_maxsize=100,
+            ssl_context=effective_ctx,
+        )
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session
+
+    def _ensure_session(self) -> requests.Session:
+        """Return the active session, self-healing if previously closed."""
+        if self._closed or self._session is None:
+            if self.auth is None and self._auth_backup is not None:
+                self.auth = self._auth_backup
+            self._session = self._build_resilient_session(
+                trust_env=self._trust_env,
+                ssl_context=self._ssl_context,
+            )
+            self._closed = False
+            if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
+                self._arm_finalizer()
+        return self._session
 
     def __getattr__(self, name: str) -> Any:
         """Resolve and return the requested API endpoint instance.
@@ -197,7 +314,7 @@ class Client(BaseClient):
                 url=url,
                 headers=headers,
                 auth=self.auth,
-                session=self._session,
+                session=self._ensure_session(),
                 timeout=self.timeout,
                 dry_run=self.config.dry_run,
             )
@@ -212,6 +329,10 @@ class Client(BaseClient):
 
     def close(self) -> None:
         """Close the underlying requests.Session connection pool and purge memory."""
+        self._closed = True
+        self._finalizer_active[0] = False
+        if self._finalizer is not None:
+            self._finalizer.detach()
         # Safely fetch without triggering AttributeError on unbound slots
         session = getattr(self, "_session", None)
         if session:
@@ -225,11 +346,12 @@ class Client(BaseClient):
         self.auth = None
 
     def __enter__(self) -> Self:
-        """Enter the synchronous context manager.
+        """Enter the synchronous context manager, healing closed sessions if needed.
 
         Returns:
             The Client instance itself.
         """
+        self._ensure_session()
         return self
 
     def __exit__(
@@ -240,18 +362,6 @@ class Client(BaseClient):
     ) -> None:
         """Exit the synchronous context manager, ensuring connection pools are closed."""
         self.close()
-
-    def __del__(self) -> None:
-        """Emit a ResourceWarning if the client is garbage-collected without being closed."""
-        with contextlib.suppress(Exception):
-            # Use object.__getattribute__ to avoid triggering custom __getattr__ recursion loops
-            session = object.__getattribute__(self, "_session")
-            if session is not None:
-                warnings.warn(
-                    "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
-                    ResourceWarning,
-                    stacklevel=2,
-                )
 
     def ping(self) -> bool:
         """Perform a fast, low-overhead health check to verify API credentials.
@@ -270,10 +380,7 @@ class Client(BaseClient):
             response = self.domains.get(filters={"limit": 1})
         except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
             return False
-        else:
-            if hasattr(response, "status_code"):
-                return bool(response.status_code == HTTPStatus.OK)
-            return False
+        return self._is_healthy_response(response)
 
 
 # ==============================================================================
@@ -291,17 +398,45 @@ class AsyncClient(BaseClient):
     def __init__(
         self,
         auth: tuple[str, str] | None = None,
+        *,
+        trust_env: bool = False,
+        user_agent: str | None = None,
+        warn_unclosed: bool = True,
+        ssl_context: Any | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize a new AsyncClient instance for asynchronous API interaction.
 
         Args:
             auth: A tuple containing the API user and API key.
+            trust_env: Whether to inherit ambient proxy/netrc environment settings.
+            user_agent: Optional custom User-Agent prefix.
+            warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
+            ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters.
+
+        Raises:
+            ImportError: If the optional ``httpx2`` dependency is not installed.
         """
-        super().__init__(auth=auth, **kwargs)
-        self._client_kwargs = kwargs.get("client_kwargs", {})
-        self._httpx_client: httpx2.AsyncClient | None = None
+        if httpx2 is None:
+            msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
+            raise ImportError(msg)
+        super().__init__(
+            auth=auth,
+            trust_env=trust_env,
+            user_agent=user_agent,
+            warn_unclosed=warn_unclosed,
+            ssl_context=ssl_context,
+            **kwargs,
+        )
+        raw_client_kwargs = kwargs.get("client_kwargs")
+        self._client_kwargs = dict(raw_client_kwargs) if raw_client_kwargs is not None else {}
+        if "verify" in self._client_kwargs and not isinstance(
+            self._client_kwargs["verify"],
+            ssl.SSLContext,
+        ):
+            SecurityGuard.resolve_tls_verify(self._client_kwargs["verify"])
+        self._httpx_client: _httpx2_mod.AsyncClient | None = None
 
     def __getattr__(self, name: str) -> Any:
         """Resolve and return the requested API endpoint instance.
@@ -341,37 +476,73 @@ class AsyncClient(BaseClient):
         return endpoint
 
     @property
-    def _client(self) -> httpx2.AsyncClient:
+    def _client(self) -> _httpx2_mod.AsyncClient:
         """Provide lazy initialization for the underlying httpx2.AsyncClient.
 
         Returns:
             The active httpx2.AsyncClient instance.
+
+        Raises:
+            ImportError: If the optional ``httpx2`` dependency is not installed.
         """
         # Assign to a local variable so Pyright can properly narrow the type
-        current_client: httpx2.AsyncClient | None = getattr(self, "_httpx_client", None)
+        current_client: _httpx2_mod.AsyncClient | None = getattr(self, "_httpx_client", None)
 
         if current_client is None or current_client.is_closed:
-            # Enforce TLS 1.2+ for httpx (CWE-319)
-            ssl_context = ssl.create_default_context()
-            ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
+            if httpx2 is None:
+                msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
+                raise ImportError(msg)
+            if self.auth is None and self._auth_backup is not None:
+                self.auth = self._auth_backup
+
+            # Enforce hardened TLS 1.2+ / PQC-P384 context for httpx (CWE-319 / CWE-295)
+            effective_ctx = (
+                self._ssl_context
+                if self._ssl_context is not None
+                else SecurityGuard.create_tls_context()
+            )
 
             # Check if the user already provided a custom transport (e.g. for mocking)
             kwargs = self._client_kwargs.copy()
+            if "verify" in kwargs and not isinstance(kwargs["verify"], ssl.SSLContext):
+                resolved_verify = SecurityGuard.resolve_tls_verify(kwargs["verify"])
+                if isinstance(resolved_verify, str):
+                    kwargs["verify"] = SecurityGuard.create_tls_context(ca_bundle=resolved_verify)
+                else:
+                    kwargs.pop("verify", None)
+
             if "transport" not in kwargs:
                 limits = httpx2.Limits(max_keepalive_connections=100, max_connections=100)
+                transport_verify = kwargs.pop("verify", effective_ctx)
                 kwargs["transport"] = httpx2.AsyncHTTPTransport(
-                    retries=3,
+                    retries=0,
                     limits=limits,
-                    verify=ssl_context,
+                    verify=transport_verify,
                 )
+            kwargs.setdefault("trust_env", self._trust_env)
 
-            self._httpx_client = httpx2.AsyncClient(**kwargs)
-            return self._httpx_client
+            created_client: _httpx2_mod.AsyncClient = httpx2.AsyncClient(**kwargs)
+            self._httpx_client = created_client
+            if self._warn_unclosed:
+                self._finalizer_active = [True]
+                if self._finalizer is None or not self._finalizer.alive:
+                    self._finalizer = weakref.finalize(
+                        self,
+                        _emit_unclosed_warning,
+                        self._finalizer_active,
+                        f"Unclosed {self.__class__.__name__} detected. You must explicitly "
+                        "call '.aclose()' or use the 'async with' context manager to prevent "
+                        "socket and memory leaks.",
+                    )
+            return created_client
 
         return current_client
 
     async def aclose(self) -> None:
         """Close the underlying httpx2.AsyncClient and purge memory."""
+        self._finalizer_active[0] = False
+        if self._finalizer is not None:
+            self._finalizer.detach()
         if self._httpx_client:
             try:
                 # CWE-316: Clear async session
@@ -405,19 +576,6 @@ class AsyncClient(BaseClient):
         """
         await self.aclose()
 
-    def __del__(self) -> None:
-        """Emit a ResourceWarning if the async client is garbage-collected without being closed."""
-        with contextlib.suppress(Exception):
-            client = object.__getattribute__(self, "_httpx_client")
-            if client is not None and not client.is_closed:
-                warnings.warn(
-                    f"Unclosed {self.__class__.__name__} detected. You must explicitly "
-                    "call '.aclose()' or use the 'async with' context manager to prevent "
-                    "socket and memory leaks.",
-                    ResourceWarning,
-                    stacklevel=2,
-                )
-
     async def ping(self) -> bool:
         """Perform a fast, low-overhead health check to verify API credentials.
 
@@ -435,7 +593,4 @@ class AsyncClient(BaseClient):
             response = await self.domains.get(filters={"limit": 1})
         except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
             return False
-        else:
-            if hasattr(response, "status_code"):
-                return bool(response.status_code == HTTPStatus.OK)
-            return False
+        return self._is_healthy_response(response)

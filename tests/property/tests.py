@@ -60,6 +60,7 @@ class TestConfigProperties:
         try:
             Config(api_url=api_url)
         except (ValueError, TypeError):
+            # Intentional property-test bound for invalid arbitrary inputs
             pass
 
     @given(endpoint_key=st.text(min_size=1, max_size=100))  # type: ignore[untyped-decorator]
@@ -72,6 +73,7 @@ class TestConfigProperties:
             route_data = _get_cached_route_data(endpoint_key)
             assert isinstance(route_data, dict)
         except (KeyError, ValueError, TypeError):
+            # Intentional property-test bound for unknown/invalid keys
             pass
 
     @given(
@@ -484,6 +486,7 @@ class ClientLifecycleMachine(RuleBasedStateMachine):
                 self.client.domains.get(domain="test.com")
                 self.is_connected = True
             except Exception:
+                # Intentional state-machine resilience when mocked call fails
                 pass
 
 

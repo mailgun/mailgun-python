@@ -19,6 +19,15 @@ import pytest
 from mailgun.client import AsyncClient
 
 
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        not (os.environ.get("APIKEY") and os.environ.get("DOMAIN")),
+        reason="APIKEY and DOMAIN environment variables are required for live network tests.",
+    ),
+]
+
+
 # ============================================================================
 # Async Test Classes (using AsyncClient and AsyncEndpoint)
 # ============================================================================
