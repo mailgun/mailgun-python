@@ -442,7 +442,7 @@ pytest_add_cli_args = [
   "--ignore=tests/regression/test_ci_packaging_and_codeql_regressions.py",
   "--ignore=tests/integration",
 ]
-pytest_add_cli_args_test_selection = [ "tests/unit", "tests/regression" ]
+pytest_add_cli_args_test_selection = [ "-m", "not network", "-o", "addopts=", "tests/unit", "tests/regression" ]
 
 [tool.mypy]
 strict = true

@@ -108,8 +108,10 @@ def run_mutmut_gate(
         )
         counts = parse_mutmut_results(results_proc.stdout)
         kill_rate = compute_kill_rate(counts)
-        ok = kill_rate >= min_kill_rate and (
-            counts["killed"] + counts["timeout"] + counts["survived"] > 0
+        tested_total = counts["killed"] + counts["timeout"] + counts["survived"]
+        ok = kill_rate >= min_kill_rate and tested_total > 0
+        stderr_msg = "\n".join(
+            part.strip() for part in (run_proc.stderr, results_proc.stderr) if part and part.strip()
         )
         report: dict[str, Any] = {
             "ok": ok,
@@ -118,6 +120,7 @@ def run_mutmut_gate(
             "counts": counts,
             "mutmut_run_returncode": run_proc.returncode,
             "mutmut_results_returncode": results_proc.returncode,
+            "stderr": stderr_msg,
         }
         return (0 if ok else 1), report
     finally:
@@ -157,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
         min_kill_rate=float(args.min_kill_rate),
         clean=bool(args.clean),
     )
+    if exit_code != 0 and report.get("stderr"):
+        sys.stderr.write(f"{report['stderr']}\n")
 
     if args.emit_json:
         sys.stdout.write(json.dumps(report, indent=2) + "\n")
