@@ -28,6 +28,10 @@ from mailgun.builders import MailgunMessageBuilder
 from mailgun.client import AsyncClient, Client
 from mailgun.handlers.error_handler import ApiError
 
+
+__test__ = False
+
+
 # Enable SDK logging to demonstrate the new CWE-532 secure error logging
 logging.getLogger("mailgun.client").setLevel(logging.DEBUG)
 logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")

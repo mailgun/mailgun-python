@@ -265,6 +265,7 @@ class TestSecurityGuardValidationBranches:
 
         # 2. ENOSYS when is_symlink becomes True (TOCTOU) -> raises ValueError
         with (
+            patch("mailgun.security.os.O_NOFOLLOW", 0x20000, create=True),
             patch("mailgun.security.os.open", side_effect=OSError(errno.ENOSYS, "not supported")),
             patch.object(Path, "is_symlink", side_effect=[False, True]),
             pytest.raises(ValueError, match="CWE-59"),

@@ -339,6 +339,7 @@ class TestSecurityGuardBoundaries:
 
         fallback_fd = os.open(exact_25mb, os.O_RDONLY)
         try:
+            monkeypatch.setattr("mailgun.security.os.O_NOFOLLOW", 0x20000, raising=False)
             monkeypatch.setattr(
                 "mailgun.security.os.open",
                 MagicMock(side_effect=[OSError(errno.ENOSYS, "nosys"), fallback_fd]),
@@ -350,7 +351,10 @@ class TestSecurityGuardBoundaries:
                 os.close(fallback_fd)
 
     def test_verify_webhook_and_normalize_domain(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("mailgun.security.time.time", lambda: 1_000_000.0)
+        monkeypatch.setattr(
+            "mailgun.security.time.time",  # ruff: ignore[shared-clock-mock]
+            lambda: 1_000_000.0,
+        )
         key = "secret-signing-key"
         token = "tok123"
         ts = "999100"  # exactly 900s old -> allowed by > max_age_seconds
