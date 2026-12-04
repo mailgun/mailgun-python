@@ -257,6 +257,8 @@ class SecretAuth(tuple[str, str]):
         """Return a safe representation of the credential."""
         return "('api', '***REDACTED***')"
 
+    __str__ = __repr__
+
 
 class SecurityGuard:
     """Centralized security validation and sanitization (Defense in Depth).
@@ -882,7 +884,17 @@ class SecurityGuard:
         if isinstance(timestamp, bool):
             raise TypeError("Security Alert: Webhook timestamp cannot be a boolean.")
 
-        # 2. Extract integer for math, but DO NOT mutate the raw timestamp string
+        if isinstance(timestamp, str):
+            stripped_ts = timestamp.strip()
+            if (
+                not stripped_ts
+                or not stripped_ts.isascii()
+                or not stripped_ts.lstrip("-+").isdigit()
+            ):
+                raise TypeError("Security Alert: Webhook timestamp must be an ASCII integer.")
+            timestamp = stripped_ts
+
+            # 2. Extract integer for math, but DO NOT mutate the raw timestamp string
         try:
             ts_math = int(timestamp)
         except (ValueError, TypeError) as e:
@@ -940,11 +952,13 @@ class SecurityGuard:
         try:
             local_part, sep, domain_part = domain.rpartition("@")
             if sep:
+                if not domain_part:
+                    msg = f"Invalid domain name encoding: {domain}"
+                    raise ValueError(msg)
                 normalized_host = domain_part.encode("idna").decode("ascii")
                 return f"{local_part}@{normalized_host}"
             return domain.encode("idna").decode("ascii")
         except UnicodeError as e:
-            # Fallback or raise a clear validation error if the domain is completely malformed
             msg = f"Invalid domain name encoding: {domain}"
             raise ValueError(msg) from e
 
