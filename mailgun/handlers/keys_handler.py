@@ -30,7 +30,7 @@ def handle_keys(
     """
     final_keys = build_path_from_keys(url.get("keys", []))
     base_url = str(url["base"]).rstrip("/") + final_keys
-    if "key_id" in kwargs:
+    if kwargs.get("key_id") is not None:
         safe_key = SecurityGuard.sanitize_path_segment(kwargs["key_id"])
         return f"{base_url}/{safe_key}"
     return base_url

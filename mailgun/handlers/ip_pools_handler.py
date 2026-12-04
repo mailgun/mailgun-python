@@ -34,7 +34,7 @@ def handle_ippools(
     if "ips.json" in url_keys or len(url_keys) <= 1 or url_keys[0] != "ip_pools":
         final_keys = build_path_from_keys(url_keys)
         base_url = base_prefix + final_keys
-        if "pool_id" not in kwargs:
+        if kwargs.get("pool_id") is None:
             return base_url
         safe_pool = SecurityGuard.sanitize_path_segment(kwargs["pool_id"])
         pool_url = f"{base_url}/{safe_pool}"
@@ -44,18 +44,18 @@ def handle_ippools(
             return f"{pool_url}/delegate"
         if kwargs.get("domains"):
             return f"{pool_url}/domains"
-        if "ip" in kwargs:
+        if kwargs.get("ip") is not None:
             safe_ip = SecurityGuard.sanitize_path_segment(kwargs["ip"])
             return f"{pool_url}/ips/{safe_ip}"
         return pool_url
 
     root_url = base_prefix + build_path_from_keys(url_keys[:1])
     sub_keys = build_path_from_keys(url_keys[1:])
-    if "pool_id" not in kwargs:
+    if kwargs.get("pool_id") is None:
         return f"{root_url}{sub_keys}"
     safe_pool = SecurityGuard.sanitize_path_segment(kwargs["pool_id"])
     pool_url = f"{root_url}/{safe_pool}{sub_keys}"
-    if "ip" in kwargs:
+    if kwargs.get("ip") is not None:
         safe_ip = SecurityGuard.sanitize_path_segment(kwargs["ip"])
         return f"{pool_url}/{safe_ip}"
     return pool_url

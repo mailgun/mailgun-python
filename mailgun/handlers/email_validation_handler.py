@@ -41,7 +41,9 @@ def handle_address_validate(
         final_keys = build_path_from_keys(keys[1:] if len(keys) > 1 else [])
     base_url = str(url.get("base", "")).rstrip("/")
 
-    list_val = kwargs.get("list_name") if "list_name" in kwargs else kwargs.get("list_id")
+    list_val = kwargs.get("list_name")
+    if list_val is None:
+        list_val = kwargs.get("list_id")
     if list_val is not None:
         safe_list = SecurityGuard.sanitize_path_segment(list_val)
         return f"{base_url}{final_keys}/{safe_list}"

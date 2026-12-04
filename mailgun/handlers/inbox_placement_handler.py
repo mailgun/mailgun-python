@@ -37,14 +37,13 @@ def _resolve_inbox_subresource(
     for resource_key, (prefixed_arg, prefix_seg, direct_arg) in _INBOX_SUBRESOURCE_RULES.items():
         if resource_key not in keys:
             continue
-        if prefixed_arg in kwargs:
+        if kwargs.get(prefixed_arg) is not None:
             safe_val = SecurityGuard.sanitize_path_segment(kwargs[prefixed_arg])
             prefix = "" if keys[-1] == prefix_seg else f"/{prefix_seg}"
             return f"{endpoint_url}{prefix}/{safe_val}"
-        if direct_arg in kwargs:
+        if kwargs.get(direct_arg) is not None:
             safe_val = SecurityGuard.sanitize_path_segment(kwargs[direct_arg])
             return f"{endpoint_url}/{safe_val}"
-        return endpoint_url
     return None
 
 
@@ -77,20 +76,20 @@ def handle_inbox(
     if subresource_url is not None:
         return subresource_url
 
-    if "test_id" not in kwargs:
+    if kwargs.get("test_id") is None:
         return endpoint_url
 
     test_id = SecurityGuard.sanitize_path_segment(kwargs["test_id"])
     endpoint_url = f"{endpoint_url}/{test_id}"
 
-    if "counters" in kwargs:
+    if kwargs.get("counters") is not None:
         if kwargs["counters"]:
             return f"{endpoint_url}/counters"
         raise ApiError("Counters option should be True or absent")
 
-    if "checks" in kwargs:
+    if kwargs.get("checks") is not None:
         if kwargs["checks"]:
-            if "address" in kwargs:
+            if kwargs.get("address") is not None:
                 safe_address = SecurityGuard.sanitize_path_segment(kwargs["address"])
                 return f"{endpoint_url}/checks/{safe_address}"
             return f"{endpoint_url}/checks"

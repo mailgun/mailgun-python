@@ -31,7 +31,7 @@ def handle_routes(
     final_keys = build_path_from_keys(url.get("keys", []))
     base_url = str(url["base"]).rstrip("/") + final_keys
 
-    if "route_id" in kwargs:
+    if kwargs.get("route_id") is not None:
         safe_route = SecurityGuard.sanitize_path_segment(kwargs["route_id"])
         return f"{base_url}/{safe_route}"
 

@@ -35,7 +35,9 @@ def handle_ips(
     if "{domain}" in url_keys and domain_val:
         url_keys = [str(domain_val) if k == "{domain}" else k for k in url_keys]
 
-    ip_val = kwargs.get("ip") if "ip" in kwargs else kwargs.get("addr")
+    ip_val = kwargs.get("ip")
+    if ip_val is None:
+        ip_val = kwargs.get("addr")
     if "{addr}" in url_keys and ip_val is not None:
         url_keys = [str(ip_val) if k == "{addr}" else k for k in url_keys]
         return f"{base_prefix}{build_path_from_keys(url_keys)}"

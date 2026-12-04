@@ -11,6 +11,26 @@ from mailgun.endpoints import build_path_from_keys
 from mailgun.security import SecurityGuard
 
 
+def _resolve_members_url(
+    base: str,
+    safe_addr: str,
+    raw_keys: list[Any],
+    kwargs: dict[str, Any],
+) -> str:
+    """Build URL for mailing list members endpoints.
+
+    Returns:
+        The resolved mailing list members URL.
+    """
+    member_subkeys = raw_keys[1:] if raw_keys and raw_keys[0] == "lists" else raw_keys
+    members_keys = build_path_from_keys(member_subkeys)
+    member_addr = kwargs.get("member_address")
+    if member_addr is not None:
+        safe_member = SecurityGuard.sanitize_path_segment(member_addr)
+        return f"{base}/lists/{safe_addr}{members_keys}/{safe_member}"
+    return f"{base}/lists/{safe_addr}{members_keys}"
+
+
 def handle_lists(
     url: dict[str, Any],
     _domain: str | None,
@@ -28,13 +48,18 @@ def handle_lists(
     Returns:
         The final URL for the mailing list endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
+    raw_keys = url.get("keys", [])
+    final_keys = build_path_from_keys(raw_keys)
     base = str(url["base"]).rstrip("/")
 
-    addr_val = kwargs.get("address") if "address" in kwargs else kwargs.get("list_address")
+    addr_val = kwargs.get("address")
+    if addr_val is None:
+        addr_val = kwargs.get("list_address")
 
-    if "validate" in kwargs:
-        list_target = kwargs.get("list_id", addr_val)
+    if bool(kwargs.get("validate")):
+        list_target = kwargs.get("list_id")
+        if list_target is None:
+            list_target = addr_val
         if list_target is not None:
             safe_target = SecurityGuard.sanitize_path_segment(list_target)
             return f"{base}/lists/{safe_target}/validate"
@@ -47,14 +72,10 @@ def handle_lists(
     if kwargs.get("csv"):
         return f"{base}/lists/{safe_addr}/members.csv"
 
-    if "multiple" in kwargs and kwargs.get("multiple"):
+    if kwargs.get("multiple"):
         return f"{base}/lists/{safe_addr}/members.json"
 
     if "members" in final_keys:
-        members_keys = build_path_from_keys(url.get("keys", [])[1:])
-        if "member_address" in kwargs:
-            safe_member = SecurityGuard.sanitize_path_segment(kwargs["member_address"])
-            return f"{base}/lists/{safe_addr}{members_keys}/{safe_member}"
-        return f"{base}/lists/{safe_addr}{members_keys}"
+        return _resolve_members_url(base, safe_addr, list(raw_keys), kwargs)
 
     return f"{base}/lists/{safe_addr}"

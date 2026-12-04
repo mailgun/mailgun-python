@@ -28,7 +28,8 @@ def handle_users(
     Returns:
         The final URL for the Users endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
+    raw_keys = list(url.get("keys", []))
+    final_keys = build_path_from_keys(raw_keys)
     base_url = str(url["base"]).rstrip("/")
 
     user_id = kwargs.get("user_id")
@@ -37,7 +38,7 @@ def handle_users(
         safe_user = SecurityGuard.sanitize_path_segment(user_id)
         return f"{base_url}/users/{safe_user}"
 
-    if user_id == "me":
+    if user_id == "me" or raw_keys == ["users", "me"]:
         return f"{base_url}{final_keys}"
 
     return f"{base_url}/users"

@@ -31,7 +31,7 @@ def handle_resend_message(
     Raises:
         ApiError: If the storage_url is not provided in kwargs.
     """
-    if "storage_url" not in kwargs:
+    if kwargs.get("storage_url") is None:
         raise ApiError("Storage url is required")
 
     return SecurityGuard.validate_mailgun_url(str(kwargs["storage_url"]))

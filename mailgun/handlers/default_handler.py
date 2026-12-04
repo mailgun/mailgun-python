@@ -41,12 +41,15 @@ def _interpolate_generic_token(
     aliases = _TOKEN_ALIASES.get(part)
     if aliases is not None:
         primary, fallback = aliases
-        if primary in kwargs or fallback in kwargs:
+        val = kwargs.get(primary)
+        if val is None:
+            val = kwargs.get(fallback)
+        if val is not None:
             consumed.update(aliases)
-            return str(kwargs.get(primary, kwargs.get(fallback)))
+            return str(val)
         return part
     param = part[1:-1]
-    if param in kwargs:
+    if kwargs.get(param) is not None:
         consumed.add(param)
         return str(kwargs[param])
     return part
@@ -143,7 +146,7 @@ def _append_dmarc_domain_params(
 ) -> None:
     """Append unconsumed ``source``, ``host``, and ``ip`` segments for dmarc/domains routes."""
     for kwarg_key, segment in (("source", "s"), ("host", "h")):
-        if kwarg_key in kwargs and kwarg_key not in consumed:
+        if kwargs.get(kwarg_key) is not None and kwarg_key not in consumed:
             keys.extend([segment, str(kwargs[kwarg_key])])
             consumed.add(kwarg_key)
     ip_val = _extract_unconsumed_ip(kwargs, consumed)
@@ -263,7 +266,7 @@ def _apply_dynamic_pool_trailing(
     if not (
         keys
         and keys[0] == "dynamic_pools"
-        and "pool_name" in kwargs
+        and kwargs.get("pool_name") is not None
         and "pool_name" not in consumed
     ):
         return False
@@ -284,7 +287,7 @@ def _append_subsegment_with_id(
     flag_key: str | None = None,
 ) -> None:
     """Ensure a sub-resource segment and append its ID when present in kwargs."""
-    if id_key in kwargs:
+    if kwargs.get(id_key) is not None:
         _ensure_segment(keys, segment)
         keys.append(str(kwargs[id_key]))
         consumed.add(id_key)
@@ -305,10 +308,11 @@ def _append_test_subsegments(
         consumed: Set of kwarg names already consumed.
     """
     _append_subsegment_with_id(keys, kwargs, consumed, "version_id", "versions", "versions")
-    if "content" in kwargs:
+    content_val = kwargs.get("content")
+    if bool(content_val):
         _ensure_segment(keys, "content")
-        if not isinstance(kwargs["content"], bool):
-            keys.append(str(kwargs["content"]))
+        if not isinstance(content_val, bool):
+            keys.append(str(content_val))
         consumed.add("content")
     _append_subsegment_with_id(keys, kwargs, consumed, "client_id", "results")
     _append_subsegment_with_id(keys, kwargs, consumed, "job_id", "exports", "exports")
@@ -347,13 +351,13 @@ def _apply_test_id_trailing(
     Returns:
         True if test_id was present and unconsumed, otherwise False.
     """
-    if "test_id" not in kwargs or "test_id" in consumed:
+    if kwargs.get("test_id") is None or "test_id" in consumed:
         return False
     test_id = str(kwargs["test_id"])
     consumed.add("test_id")
     _insert_test_id(keys, test_id)
 
-    if "id" in kwargs and keys[:2] == ["inspect", "analyze"]:
+    if kwargs.get("id") is not None and keys[:2] == ["inspect", "analyze"]:
         keys.extend(["resolve", str(kwargs["id"])])
         consumed.add("id")
     _append_test_subsegments(keys, kwargs, consumed)
@@ -375,12 +379,14 @@ def _apply_forward_id_trailing(
     Returns:
         True if forward_id or id was consumed, otherwise False.
     """
-    fid = kwargs.get("forward_id") if "forward_id" in kwargs else kwargs.get("id")
+    fid = kwargs.get("forward_id")
+    if fid is None:
+        fid = kwargs.get("id")
     if fid is None or "forward_id" in consumed or "id" in consumed:
         return False
     keys.append(str(fid))
     consumed.update({"forward_id", "id"})
-    if "image_id" in kwargs:
+    if kwargs.get("image_id") is not None:
         _ensure_segment(keys, "optimize")
         keys.append(str(kwargs["image_id"]))
     else:
@@ -402,7 +408,7 @@ def _append_unconsumed_kwarg(
     Returns:
         True if the kwarg was present and unconsumed, otherwise False.
     """
-    if key in kwargs and key not in consumed:
+    if kwargs.get(key) is not None and key not in consumed:
         keys.append(str(kwargs[key]))
         consumed.add(key)
         return True
@@ -453,7 +459,7 @@ def _apply_trailing_ids(
         return keys
     if _apply_test_id_trailing(keys, kwargs, consumed):
         return keys
-    if "spam_test_id" in kwargs and "spam_test_id" not in consumed:
+    if kwargs.get("spam_test_id") is not None and "spam_test_id" not in consumed:
         keys.append(str(kwargs["spam_test_id"]))
         consumed.add("spam_test_id")
         return keys

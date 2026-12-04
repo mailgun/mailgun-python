@@ -31,11 +31,11 @@ def handle_metrics(
     final_keys = build_path_from_keys(url.get("keys", []))
     base = str(url["base"]).rstrip("/")
 
-    if "usage" in kwargs:
+    if kwargs.get("usage") is not None:
         safe_usage = SecurityGuard.sanitize_path_segment(kwargs["usage"])
         return f"{base}/{safe_usage}{final_keys}"
 
-    if "limits" in kwargs and "tags" in kwargs:
+    if kwargs.get("limits") is not None and kwargs.get("tags") is not None:
         safe_limits = SecurityGuard.sanitize_path_segment(kwargs["limits"])
         return f"{base}{final_keys}/{safe_limits}"
 

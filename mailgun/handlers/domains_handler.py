@@ -45,7 +45,7 @@ def _resolve_single_domain_token(
     if part == _TOKEN_DOMAIN and raw_target_domain:
         return str(raw_target_domain), None
     kwarg_name = _DOMAIN_KWARG_TOKENS.get(part)
-    if kwarg_name and kwarg_name in kwargs:
+    if kwarg_name and kwargs.get(kwarg_name) is not None:
         return str(kwargs[kwarg_name]), target_domain
     return part, target_domain
 
@@ -184,6 +184,19 @@ def _is_v4_webhook_request(method: str | None, data: Any, filters: Any) -> bool:
     return False
 
 
+def _upgrade_v3_to_v4(base_url: str) -> str:
+    """Upgrade a /v3 base URL to /v4 whether or not it has a trailing slash.
+
+    Returns:
+        The upgraded base URL string.
+    """
+    if "/v3/" in base_url:
+        return base_url.replace("/v3/", "/v4/")
+    if base_url.endswith("/v3"):
+        return f"{base_url[:-3]}/v4"
+    return base_url
+
+
 def _upgrade_webhook_base_url(
     keys: list[str],
     base_url: str,
@@ -211,7 +224,7 @@ def _upgrade_webhook_base_url(
         data or kwargs.get("data"),
         filters or kwargs.get("filters"),
     ):
-        base_url = base_url.replace("/v3/", "/v4/")
+        base_url = _upgrade_v3_to_v4(base_url)
 
     return keys, base_url, webhook_name
 
@@ -245,12 +258,13 @@ def _append_ip_or_verify_suffix(
     Raises:
         ApiError: If ``verify`` is provided with a falsy value.
     """
-    if "ip" in kwargs:
+    ip_val = kwargs.pop("ip", None)
+    if ip_val is not None:
         prefix = "" if ("ips" in keys or "pool" in keys) else "ips/"
-        safe_ip = SecurityGuard.sanitize_path_segment(kwargs.pop("ip"))
+        safe_ip = SecurityGuard.sanitize_path_segment(ip_val)
         return f"{final_url}/{prefix}{safe_ip}"
 
-    if "verify" in kwargs:
+    if kwargs.get("verify") is not None:
         if not kwargs.pop("verify"):
             raise ApiError("Verify option should be True")
         return final_url if "verify" in keys else f"{final_url}/verify"
@@ -285,8 +299,9 @@ def _append_domain_subresource(
     if "credentials" in keys and login_val is not None:
         return f"{final_url}/{_sanitize_credential_login(login_val, domain)}"
 
-    if "messages" in keys and "storage_key" in kwargs:
-        safe_storage_key = SecurityGuard.sanitize_path_segment(kwargs["storage_key"])
+    storage_key = kwargs.get("storage_key")
+    if "messages" in keys and storage_key is not None:
+        safe_storage_key = SecurityGuard.sanitize_path_segment(storage_key)
         return f"{final_url}/{safe_storage_key}"
 
     return _append_ip_or_verify_suffix(final_url, keys, kwargs)
@@ -347,7 +362,11 @@ def handle_domains(
     if base_url.endswith("/v4"):
         base_url = f"{base_url}/domains"
 
-    raw_target_domain = kwargs.get("domain_name", kwargs.get("name", domain))
+    raw_target_domain = kwargs.get("domain_name")
+    if raw_target_domain is None:
+        raw_target_domain = kwargs.get("name")
+    if raw_target_domain is None:
+        raw_target_domain = domain
     target_domain = (
         SecurityGuard.sanitize_path_segment(raw_target_domain) if raw_target_domain else None
     )
@@ -428,12 +447,18 @@ def handle_mailboxes_credentials(
     Raises:
         ApiError: If the domain is missing.
     """
-    keys = [k for k in url.get("keys", []) if k != "domains"]
+    keys = [
+        SecurityGuard.sanitize_path_segment(k)
+        for k in url.get("keys", [])
+        if k != "domains" and k is not None
+    ]
 
     base_url = str(url["base"]).rstrip("/")
 
     # Sanitize the target domain
-    raw_target_domain = kwargs.get("domain_name", domain)
+    raw_target_domain = kwargs.get("domain_name")
+    if raw_target_domain is None:
+        raw_target_domain = domain
     target_domain = (
         SecurityGuard.sanitize_path_segment(raw_target_domain) if raw_target_domain else None
     )
@@ -446,7 +471,7 @@ def handle_mailboxes_credentials(
     path_segments = [target_domain, *keys]
     constructed_url = f"{base_url}/{'/'.join(path_segments)}"
 
-    if "login" in kwargs:
+    if kwargs.get("login") is not None:
         safe_login = SecurityGuard.sanitize_path_segment(kwargs["login"])
         return f"{base_url}/{target_domain}/credentials/{safe_login}"
     return constructed_url
@@ -486,7 +511,7 @@ def _resolve_account_webhook_url(
     """
     final_keys = build_path_from_keys(keys)
     path = f"{base_url}{final_keys}"
-    if "webhook_id" in kwargs:
+    if kwargs.get("webhook_id") is not None:
         safe_id = SecurityGuard.sanitize_path_segment(kwargs["webhook_id"])
         return f"{path}/{safe_id}"
     return path
@@ -524,7 +549,7 @@ def handle_webhooks(
 
     if is_v4:
         # Dynamic upgrade: Replace version without hardcoding the host
-        base_url = base_url.replace("/v3/", "/v4/")
+        base_url = _upgrade_v3_to_v4(base_url)
 
     final_keys_str = build_path_from_keys(keys)
 
