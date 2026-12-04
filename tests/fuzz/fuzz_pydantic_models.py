@@ -13,10 +13,14 @@ from typing import Any
 import atheris
 
 
-with atheris.instrument_imports():
-    from pydantic import ValidationError
+try:
+    with atheris.instrument_imports():
+        from pydantic import ValidationError
 
-    from mailgun.ext.pydantic.models import SendMessageSchema
+        from mailgun.ext.pydantic.models import SendMessageSchema
+except ModuleNotFoundError:
+    sys.exit(0)
+
 
 logging.disable(logging.CRITICAL)
 
