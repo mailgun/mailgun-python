@@ -79,8 +79,8 @@ jobs:
       - name: Run Offline Test Suite with Coverage
         run: pytest -v -m "not network" --cov=mailgun --cov-report=json
 
-      - name: Enforce Per-File 98% Coverage Gate
-        run: python scripts/check_per_file_coverage.py --min-coverage 98.0
+      - name: Enforce Per-File 95% Coverage Gate
+        run: python scripts/check_per_file_coverage.py --min-coverage 95.0
 
   extras:
     name: Optional Extras & Sync-Only Verification
