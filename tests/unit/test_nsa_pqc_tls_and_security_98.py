@@ -89,7 +89,9 @@ class TestNSAPQCTLSAndCertVerify:
         assert _configure_tls_groups(ctx_no_get_err, allow_256bit_ecc=False) == ()  # type: ignore[arg-type]
 
     def test_strict_pqc_env_and_create_tls_context(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _create_tls_context.cache_clear()
+        cache_clear = getattr(_create_tls_context, "cache_clear", None)
+        if callable(cache_clear):
+            cache_clear()
         monkeypatch.setenv("MAILGUN_TLS_STRICT_PQC", "1")
         ctx = SecurityGuard.create_tls_context()
         assert isinstance(ctx, ssl.SSLContext)
@@ -215,7 +217,9 @@ class TestSecurityGuardValidationBranches:
         with pytest.raises(ValueError, match="Control characters detected in URL"):
             SecurityGuard.validate_mailgun_url("https://api.mailgun.net/\n")
         with pytest.raises(ValueError, match="Embedded URL userinfo"):
-            SecurityGuard.validate_mailgun_url("https://user:pass@api.mailgun.net")  # pragma: allowlist secret
+            SecurityGuard.validate_mailgun_url(
+                "https://user:pass@api.mailgun.net"  # pragma: allowlist secret
+            )  # pragma: allowlist secret
         with pytest.raises(ValueError, match="Plaintext HTTP is forbidden"):
             SecurityGuard.validate_mailgun_url("http://api.mailgun.net")
 
