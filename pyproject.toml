@@ -242,14 +242,11 @@ preview = true
 "mailgun/endpoints.py" = ["import-outside-top-level"]
 "tests/fuzz/**" = [
     "access-annotations-from-class-dict",
-    "RUF063",
-]
-"tests/unit/**" = [
-    "RUF063",
 ]
 
 # Test suite relaxations
 "tests/**" = [
+    "shared-clock-mock",
     # Core test assertions & naming
     "assert",
     "magic-value-comparison",

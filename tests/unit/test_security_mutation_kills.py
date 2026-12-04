@@ -352,7 +352,7 @@ class TestSecurityGuardBoundaries:
 
     def test_verify_webhook_and_normalize_domain(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
-            "mailgun.security.time.time",  # ruff: ignore[shared-clock-mock]
+            "mailgun.security.time.time",
             lambda: 1_000_000.0,
         )
         key = "secret-signing-key"

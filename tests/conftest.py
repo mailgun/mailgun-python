@@ -67,6 +67,6 @@ def bypass_retry_delays(monkeypatch: pytest.MonkeyPatch) -> None:
     """Automatically speeds up test execution by blocking the actual delays
     from 'time.sleep' and 'asyncio.sleep' triggered by our 'RetryPolicy'.
     """
-    monkeypatch.setattr(time, "sleep", lambda delay: None)  # ruff: ignore[shared-clock-mock]
+    monkeypatch.setattr(time, "sleep", lambda delay: None)
 
-    monkeypatch.setattr(asyncio, "sleep", AsyncMock())  # ruff: ignore[shared-clock-mock]
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())

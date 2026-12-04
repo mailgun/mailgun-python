@@ -165,7 +165,7 @@ class TestSecurityGuardGeneral:
 
     def test_verify_webhook_coverage(self) -> None:
         """Coverage: Hits type errors and expiration."""
-        with pytest.raises(TypeError, match="must be a(?:n ASCII| valid) integer"):
+        with pytest.raises(TypeError, match=r"must be a(?:n ASCII| valid) integer"):
             SecurityGuard.verify_webhook(b"key", "token", "invalid", "sig")
         assert SecurityGuard.verify_webhook(b"key", "token", 0, "sig") is False
 

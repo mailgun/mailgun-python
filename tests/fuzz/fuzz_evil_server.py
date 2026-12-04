@@ -84,7 +84,7 @@ def TestOneInput(data: bytes) -> None:
         Path(os.devnull).open("w") as devnull,
         contextlib.redirect_stdout(devnull),
         contextlib.redirect_stderr(devnull),
-        patch("time.sleep", return_value=None),  # ruff: ignore[shared-clock-mock]
+        patch("time.sleep", return_value=None),
     ):
         try:
             target_method = fdp.PickValueInList(_HTTP_METHODS)
