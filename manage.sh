@@ -155,45 +155,8 @@ test_examples() {
 # ==============================================================================
 harvest_dict() {
     # Extract libFuzzer "Recommended dictionary" blocks from logs/*/fuzz_output.log,
-    # normalize escapes, and merge with static SDK tokens via harvest_fuzzer_dict.py --write.
-    python - <<'PY'
-from pathlib import Path
-import re
-
-dict_path = Path("tests/fuzz/fuzz.dict")
-log_files = sorted(Path("logs").glob("*/fuzz_output.log"))
-existing = dict_path.read_text(encoding="utf-8") if dict_path.is_file() else ""
-
-extracted: list[str] = []
-in_block = False
-for log_file in log_files:
-    for raw_line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw_line.strip()
-        if line == "###### Recommended dictionary.":
-            in_block = True
-            continue
-        if line == "###### End of recommended dictionary.":
-            in_block = False
-            continue
-        if in_block and line.startswith('"'):
-            # Strip trailing '# Uses: N' comment and normalize octal \000 -> hex \x00
-            token_part = line.split('" # Uses:', 1)[0]
-            if not token_part.endswith('"'):
-                token_part += '"'
-            inner = token_part[1:-1]
-            inner = re.sub(
-                r"\\([0-7]{3})",
-                lambda m: f"\\x{int(m.group(1), 8):02x}",
-                inner,
-            )
-            extracted.append(f'"{inner}"')
-
-if extracted:
-    with dict_path.open("a", encoding="utf-8") as fh:
-        fh.write("\n" + "\n".join(extracted) + "\n")
-print(f"Extracted {len(extracted)} recommended dictionary entries from {len(log_files)} logs.")
-PY
-    python scripts/harvest_fuzzer_dict.py --write
+    # normalize escapes, and merge with static SDK tokens via harvest_fuzzer_dict.py.
+    python scripts/harvest_fuzzer_dict.py --write --logs-dir logs
 }
 
 fuzz_all() {
@@ -416,7 +379,7 @@ COMMAND=$1
 shift # Remove the command from the arguments list, leaving only extra flags
 
 case "$COMMAND" in
-    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|mutation|help)
+    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|harvest_dict|mutation|help)
         "$COMMAND" "$@" # Execute the function with any remaining arguments
         ;;
     *)

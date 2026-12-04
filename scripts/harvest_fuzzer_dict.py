@@ -2,9 +2,9 @@
 """Deterministic libFuzzer dictionary harvester for ``tests/fuzz/fuzz.dict``.
 
 Extracts string tokens from ``mailgun/routes.py``, ``mailgun/handlers/*.py``,
-``mailgun/security.py``, and ``tests/integration/fixtures/openapi_operations_manifest.json``
-(if present), formats them as sorted, escaped 1..128-byte libFuzzer dictionary
-entries, and supports ``--check`` and ``--write`` modes.
+``mailgun/security.py``, ``tests/integration/fixtures/openapi_operations_manifest.json``
+(if present), and optional libFuzzer ``fuzz_output.log`` files, formatting them as
+sorted, escaped 1..128-byte libFuzzer dictionary entries.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import string
 import sys
 from pathlib import Path
 from typing import Final
@@ -26,6 +27,20 @@ MIN_TOKEN_BYTES: Final[int] = 1
 MAX_TOKEN_BYTES: Final[int] = 128
 _PRINTABLE_MIN: Final[int] = 0x20
 _PRINTABLE_MAX: Final[int] = 0x7E
+_MIN_QUOTED_LEN: Final[int] = 2
+_MAX_SPACE_TOKEN_LEN: Final[int] = 64
+_FOUR_CHAR_ESCAPE_LEN: Final[int] = 4
+_MAX_BYTE_VAL: Final[int] = 0xFF
+_OCTAL_CHARS: Final[frozenset[str]] = frozenset(string.octdigits)
+_SIMPLE_ESCAPES: Final[dict[str, int]] = {
+    "\\": ord("\\"),
+    '"': ord('"'),
+    "n": 0x0A,
+    "r": 0x0D,
+    "t": 0x09,
+}
+_REC_DICT_START: Final[str] = "###### Recommended dictionary."
+_REC_DICT_END: Final[str] = "###### End of recommended dictionary."
 
 
 def escape_dict_token(raw: bytes) -> str:
@@ -51,11 +66,41 @@ def escape_dict_token(raw: bytes) -> str:
     return "".join(parts)
 
 
+def _consume_escape(inner: str, idx: int) -> tuple[int, int] | None:
+    """Decode a backslash escape sequence starting at ``inner[idx]``.
+
+    Args:
+        inner: Unquoted body of a dictionary line.
+        idx: Current character offset pointing at double slashes.
+
+    Returns:
+        tuple[int, int] | None: ``(decoded_byte, chars_consumed)`` or ``None`` if not a valid escape.
+    """
+    if idx + 1 >= len(inner):
+        return None
+    nxt = inner[idx + 1]
+    if nxt == "x" and idx + _FOUR_CHAR_ESCAPE_LEN <= len(inner):
+        hex_part = inner[idx + 2 : idx + _FOUR_CHAR_ESCAPE_LEN]
+        try:
+            return int(hex_part, 16), _FOUR_CHAR_ESCAPE_LEN
+        except ValueError:
+            return None
+    if idx + _FOUR_CHAR_ESCAPE_LEN <= len(inner):
+        oct_part = inner[idx + 1 : idx + _FOUR_CHAR_ESCAPE_LEN]
+        if all(ch in _OCTAL_CHARS for ch in oct_part):
+            val = int(oct_part, 8)
+            if val <= _MAX_BYTE_VAL:
+                return val, _FOUR_CHAR_ESCAPE_LEN
+    if nxt in _SIMPLE_ESCAPES:
+        return _SIMPLE_ESCAPES[nxt], 2
+    return None
+
+
 def unescape_dict_line(line: str) -> bytes | None:
     """Parse a single libFuzzer dictionary line into raw bytes.
 
     Args:
-        line: Line from ``fuzz.dict``.
+        line: Line from ``fuzz.dict`` or a libFuzzer recommended dictionary block.
 
     Returns:
         bytes | None: Unescaped token bytes, or ``None`` for comments/blank lines.
@@ -63,43 +108,56 @@ def unescape_dict_line(line: str) -> bytes | None:
     stripped = line.strip()
     if not stripped or stripped.startswith("#"):
         return None
-    if not (stripped.startswith('"') and stripped.endswith('"')) or len(stripped) < 2:  # ruff: ignore[magic-value-comparison]
+    uses_marker = '" # Uses:'
+    if uses_marker in stripped:
+        prefix = stripped.rsplit(uses_marker, 1)[0]
+        stripped = f'{prefix}"'
+    if not (stripped.startswith('"') and stripped.endswith('"')) or len(stripped) < _MIN_QUOTED_LEN:
         return None
     inner = stripped[1:-1]
     out = bytearray()
     idx = 0
     while idx < len(inner):
-        ch = inner[idx]
-        if ch == "\\" and idx + 1 < len(inner):
-            nxt = inner[idx + 1]
-            if nxt == "x" and idx + 3 < len(inner):
-                hex_part = inner[idx + 2 : idx + 4]
-                try:
-                    out.append(int(hex_part, 16))
-                    idx += 4
-                    continue
-                except ValueError:
-                    # Fall back to literal characters on invalid hex escape
-                    pass
-            if nxt in {"\\", '"'}:
-                out.append(ord(nxt))
-                idx += 2
+        if inner[idx] == "\\":
+            decoded = _consume_escape(inner, idx)
+            if decoded is not None:
+                byte_val, width = decoded
+                out.append(byte_val)
+                idx += width
                 continue
-            if nxt == "n":
-                out.append(0x0A)
-                idx += 2
-                continue
-            if nxt == "r":
-                out.append(0x0D)
-                idx += 2
-                continue
-            if nxt == "t":
-                out.append(0x09)
-                idx += 2
-                continue
-        out.extend(ch.encode("utf-8"))
+        out.extend(inner[idx].encode("utf-8"))
         idx += 1
     return bytes(out)
+
+
+def extract_recommended_from_logs(logs_dir: Path) -> tuple[list[bytes], int]:
+    """Extract recommended dictionary tokens from ``logs/*/fuzz_output.log``.
+
+    Args:
+        logs_dir: Directory containing per-fuzzer log subdirectories.
+
+    Returns:
+        tuple[list[bytes], int]: Extracted valid token bytes and count of log files scanned.
+    """
+    if not logs_dir.is_dir():
+        return [], 0
+    log_files = sorted(logs_dir.glob("*/fuzz_output.log"))
+    extracted: list[bytes] = []
+    for log_file in log_files:
+        in_block = False
+        for raw_line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = raw_line.strip()
+            if line.startswith(_REC_DICT_START):
+                in_block = True
+                continue
+            if line.startswith(_REC_DICT_END):
+                in_block = False
+                continue
+            if in_block and line.startswith('"'):
+                parsed = unescape_dict_line(line)
+                if parsed is not None and MIN_TOKEN_BYTES <= len(parsed) <= MAX_TOKEN_BYTES:
+                    extracted.append(parsed)
+    return extracted, len(log_files)
 
 
 def _extract_ast_strings(py_file: Path) -> set[bytes]:
@@ -110,7 +168,7 @@ def _extract_ast_strings(py_file: Path) -> set[bytes]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             val = node.value.strip()
-            if not val or (" " in val and len(val) > 64):  # ruff: ignore[magic-value-comparison]
+            if not val or (" " in val and len(val) > _MAX_SPACE_TOKEN_LEN):
                 continue
             raw = val.encode("utf-8")
             if MIN_TOKEN_BYTES <= len(raw) <= MAX_TOKEN_BYTES:
@@ -225,13 +283,29 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_MANIFEST_PATH,
         help="Optional OpenAPI operations manifest JSON path.",
     )
+    parser.add_argument(
+        "--logs-dir",
+        type=Path,
+        default=None,
+        help="Optional directory containing */fuzz_output.log files to harvest recommended tokens.",
+    )
     args = parser.parse_args(argv)
 
     harvested = harvest_tokens(REPO_ROOT, args.manifest)
     existing = load_existing_dict_tokens(args.dict_path)
+    recommended_set: set[bytes] = set()
+
+    if args.logs_dir is not None:
+        recommended_list, log_count = extract_recommended_from_logs(args.logs_dir)
+        recommended_set = set(recommended_list)
+        newly_discovered = recommended_set - existing - harvested
+        sys.stdout.write(
+            f"[DICT] Extracted {len(recommended_list)} recommended entries "
+            f"({len(newly_discovered)} new) from {log_count} fuzzer logs.\n",
+        )
 
     if args.write:
-        merged = existing | harvested
+        merged = existing | harvested | recommended_set
         args.dict_path.parent.mkdir(parents=True, exist_ok=True)
         args.dict_path.write_text(render_dict(merged), encoding="utf-8")
         sys.stdout.write(
