@@ -789,8 +789,10 @@ class SecurityGuard:
                     "Security Alert: Access to sensitive OS system directories is explicitly forbidden.",
                 )
 
+            # Cross-platform component check for sensitive system directories
             forbidden_components = {
                 "etc",
+                "var",
                 "sys",
                 "proc",
                 "dev",
