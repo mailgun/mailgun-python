@@ -70,10 +70,12 @@ def TestOneInput(data: bytes) -> None:
                 assert raw_secret not in str(auth), "Secret leaked in SecretAuth __str__!"
 
     except TypeError:
+        # Expected type rejection for malformed fuzzed crypto/IDNA inputs.
         pass
     except UnicodeError as e:
         raise RuntimeError(f"CRASH: Leaked UnicodeError during IDNA parsing: {e}") from e
     except ValueError:
+        # Expected value rejection for malformed fuzzed crypto/IDNA inputs.
         pass
     except Exception as e:
         raise RuntimeError(

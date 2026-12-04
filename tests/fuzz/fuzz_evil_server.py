@@ -88,8 +88,7 @@ def TestOneInput(data: bytes) -> None:
     ):
         try:
             target_method = fdp.PickValueInList(_HTTP_METHODS)
-            fuzzed_base = fdp.ConsumeUnicodeNoSurrogates(
-                40) or "https://api.mailgun.net/v3/"
+            fuzzed_base = fdp.ConsumeUnicodeNoSurrogates(40) or "https://api.mailgun.net/v3/"
             client.messages.api_call(
                 auth=("api", "test-key"),
                 method=target_method,
@@ -107,6 +106,7 @@ def TestOneInput(data: bytes) -> None:
             requests.RequestException,
             json.JSONDecodeError,
         ):
+            # Expected evil-server protocol/decoding failures are part of the fuzz oracle.
             pass
         except Exception as exc:
             raise RuntimeError(

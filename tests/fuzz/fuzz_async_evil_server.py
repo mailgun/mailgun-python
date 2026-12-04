@@ -113,12 +113,8 @@ def TestOneInput(data: bytes) -> None:
                 if action_choice == 0:
                     await _CLIENT.messages.api_call(
                         auth=("api", "test-key"),
-                        method=fdp.PickValueInList(
-                            ["delete", "get", "post", "put"]),
-                        url={
-                            "base": "https://api.mailgun.net/v3/",
-                            "keys": ["messages"]
-                        },
+                        method=fdp.PickValueInList(["delete", "get", "post", "put"]),
+                        url={"base": "https://api.mailgun.net/v3/", "keys": ["messages"]},
                         headers={"User-agent": "mailgun-fuzzer/1.0"},
                         domain="fuzz.test",
                     )
@@ -136,6 +132,7 @@ def TestOneInput(data: bytes) -> None:
                 json.JSONDecodeError,
                 TimeoutError,
             ):
+                # Expected evil-server protocol/timeout failures are part of the fuzz oracle.
                 pass
             except OverflowError as oe:
                 raise RuntimeError(f"CRASH: Retry-After exponential overflow: {oe}") from oe

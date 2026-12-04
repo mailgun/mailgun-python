@@ -6,8 +6,19 @@ import os
 import unittest
 from typing import Any
 
+import pytest
+
 from mailgun.client import AsyncClient, Client
 from mailgun.handlers.error_handler import ApiError
+
+
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        not (os.environ.get("APIKEY") and os.environ.get("DOMAIN")),
+        reason="APIKEY and DOMAIN environment variables are required for live network tests.",
+    ),
+]
 
 
 class CoverageIntegrationTests(unittest.TestCase):

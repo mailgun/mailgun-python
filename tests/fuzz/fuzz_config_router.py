@@ -68,6 +68,7 @@ def TestOneInput(data: bytes) -> None:
             raise RuntimeError(f"CRASH: Known route '{endpoint_key}' resolved to empty keys.")
 
     except (ApiError, TypeError, ValueError):
+        # Expected validation errors for malformed fuzzed route keys are suppressed.
         pass
     except KeyError as e:
         error_msg = str(e)

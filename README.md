@@ -377,6 +377,7 @@ Both `Client` and `AsyncClient` expose security and lifecycle controls via keywo
 - **`trust_env: bool = False`**: Isolated by default so ambient `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, or `.netrc` settings are not inherited unexpectedly. Pass `trust_env=True` to opt in to environment proxy/.netrc resolution.
 - **`user_agent: str | None = None`**: Prepends a CRLF-validated custom prefix to the SDK `User-Agent` header.
 - **`warn_unclosed: bool = True`**: Registers a `weakref.finalize` guard that emits a `ResourceWarning` if the client is garbage-collected without calling `.close()` / `.aclose()` or exiting a context manager. Pass `warn_unclosed=False` to disable.
+- **`ssl_context: ssl.SSLContext | None = None` (NSA Dec 2026 PQC / P-384 TLS Hardening)**: Both clients enforce TLS 1.2+ and prefer post-quantum hybrid key exchange and P-384+ curves via `SecurityGuard.create_tls_context(ca_bundle=..., allow_256bit_ecc=...)` (or `MAILGUN_TLS_STRICT_PQC=1` to disallow 256-bit ECC).
 
 ```python
 import os
@@ -1938,6 +1939,10 @@ with Client(auth=("api", "YOUR_API_KEY")) as client:
     except DeliverabilityError as e:
         print(f"Pre-flight check failed! Risk score: {e.score}. Issues: {e.issues}")
 ```
+
+### Verification & Quality Gates
+
+The SDK is verified across **265 OpenAPI 3.1 paths (411 operations)** with 1:1 synchronous and asynchronous parity over ephemeral ECDSA P-384 loopback HTTPS, alongside `>=98%` per-file branch coverage, `mutmut` mutation testing, ClusterFuzzLite/Atheris fuzzing, and CodeQL hygiene gates.
 
 ## Contributors
 

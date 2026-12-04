@@ -252,6 +252,7 @@ def TestOneInput(data: bytes) -> None:
             UnicodeEncodeError,
             ValueError,
         ):
+            # Expected state-machine validation errors on fuzzed inputs are suppressed.
             pass
         except Exception as e:
             raise RuntimeError(f"STATEFUL CRASH: {type(e).__name__} - {e}") from e
