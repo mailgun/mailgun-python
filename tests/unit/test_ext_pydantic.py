@@ -12,7 +12,9 @@ if TYPE_CHECKING:
 else:
     ValidationError = pydantic.ValidationError
 
-from mailgun.ext.pydantic.models import SendMessageSchema  # ruff: ignore[module-import-not-at-top-of-file]
+from mailgun.ext.pydantic.models import (  # ruff: ignore[module-import-not-at-top-of-file]
+    SendMessageSchema,
+)
 
 
 class TestPydanticMessageSchema:

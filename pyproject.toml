@@ -237,8 +237,16 @@ preview = true
 
 # Test suite rules relaxation
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["module-import-not-at-top-of-file", "non-empty-init-module"]
+"__init__.py" = ["module-import-not-at-top-of-file"]
+"mailgun/__init__.py" = ["non-empty-init-module"]
 "mailgun/endpoints.py" = ["import-outside-top-level"]
+"tests/fuzz/**" = [
+    "access-annotations-from-class-dict",
+    "RUF063",
+]
+"tests/unit/**" = [
+    "RUF063",
+]
 
 # Test suite relaxations
 "tests/**" = [
@@ -336,9 +344,6 @@ preview = true
     "missing-todo-author",
     "missing-todo-link",
     "line-contains-todo",
-]
-"tests/fuzz/**" = [
-    "RUF063",
 ]
 
 [tool.ruff.lint.pylint]
