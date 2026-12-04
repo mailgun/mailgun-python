@@ -11,6 +11,7 @@ using the built-in representative v1-v5 manifest and SemVer contract checks.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import sys
@@ -25,24 +26,34 @@ REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import mailgun
 from mailgun import routes
 from mailgun.client import AsyncClient, BaseClient, Client
 from mailgun.config import Config
 from mailgun.testing import MockEndpoint, MockMailgunClient, MockResponse
 
 
-DEFAULT_SPECS_DIR: Final[Path] = Path(
-    os.environ.get(
-        "MAILGUN_OPENAPI_SPECS_DIR",
-        str(REPO_ROOT.parent / "target-mailgun-python-folder"),
-    )
+def _default_specs_dir() -> Path:
+    env_dir = os.environ.get("MAILGUN_OPENAPI_SPECS_DIR")
+    if env_dir:
+        return Path(env_dir)
+    release_docs = REPO_ROOT.parent / "release-docs-mailgun-python"
+    if release_docs.is_dir():
+        return release_docs
+    return REPO_ROOT.parent / "target-mailgun-python-folder"
+
+
+DEFAULT_SPECS_DIR: Final[Path] = _default_specs_dir()
+SPEC_CANDIDATE_GROUPS: Final[tuple[tuple[str, ...], ...]] = (
+    ("mailgun.json",),
+    ("inboxready.json",),
+    ("openapi-final (2).json", "openapi-final-2.json", "openapi-final.json"),
+    ("openapi-validate-final (1).json", "openapi-validate-final.json"),
 )
 SPEC_FILENAMES: Final[tuple[str, ...]] = (
     "mailgun.json",
     "inboxready.json",
-    "openapi-final.json",
-    "openapi-validate-final.json",
+    "openapi-final (2).json",
+    "openapi-validate-final (1).json",
 )
 HTTP_METHODS: Final[frozenset[str]] = frozenset(
     {"get", "post", "put", "patch", "delete", "head", "options"},
@@ -365,7 +376,7 @@ BUILTIN_OPENAPI_MANIFEST: Final[tuple[ManifestProbe, ...]] = (
         {},
         f"{BASE_URL}/v5/sandbox/auth_recipients",
     ),
-    ManifestProbe("v5", "users", "GET", None, {}, f"{BASE_URL}/v5/users"),
+    ManifestProbe("v5", "users", "GET", None, {"user_id": "u-1"}, f"{BASE_URL}/v5/users/u-1"),
     ManifestProbe("v5", "users", "GET", None, {"user_id": "me"}, f"{BASE_URL}/v5/users/me"),
 )
 
@@ -393,10 +404,24 @@ _REQUIRED_PUBLIC_EXPORTS: Final[tuple[str, ...]] = (
 def _resolve_specs_dir(cli_specs_dir: Path | None) -> Path:
     if cli_specs_dir is not None:
         return cli_specs_dir
-    env_dir = os.environ.get("MAILGUN_OPENAPI_DIR")
+    env_dir = os.environ.get("MAILGUN_OPENAPI_SPECS_DIR") or os.environ.get("MAILGUN_OPENAPI_DIR")
     if env_dir:
         return Path(env_dir)
-    return DEFAULT_SPECS_DIR
+    return _default_specs_dir()
+
+
+def _resolve_spec_files(specs_dir: Path) -> tuple[list[Path], list[str]]:
+    resolved: list[Path] = []
+    missing: list[str] = []
+    for candidates in SPEC_CANDIDATE_GROUPS:
+        match = next(
+            (specs_dir / name for name in candidates if (specs_dir / name).is_file()), None
+        )
+        if match is not None:
+            resolved.append(match)
+        else:
+            missing.append(candidates[-1])
+    return resolved, missing
 
 
 def _invoke_dry_run_probe(client: Client, probe: ManifestProbe) -> tuple[bool, str]:
@@ -455,13 +480,14 @@ def verify_semver_invariants() -> dict[str, Any]:
 
     # 1. Public exports in mailgun.__all__
     checks_run.append("mailgun_public_exports")
-    missing_exports = [name for name in _REQUIRED_PUBLIC_EXPORTS if name not in mailgun.__all__]
+    mailgun_pkg = importlib.import_module("mailgun")
+    missing_exports = [name for name in _REQUIRED_PUBLIC_EXPORTS if name not in mailgun_pkg.__all__]
     if missing_exports:
         errors.append(f"Missing required exports in mailgun.__all__: {missing_exports}")
     errors.extend(
         f"Symbol {name!r} listed in mailgun.__all__ is not importable"
-        for name in mailgun.__all__
-        if not hasattr(mailgun, name)
+        for name in mailgun_pkg.__all__
+        if not hasattr(mailgun_pkg, name)
     )
 
     # 2. Client/AsyncClient & MockMailgunClient signature/lifecycle parity
@@ -577,11 +603,16 @@ def _is_domain_scoped_covered(segs: list[str], cfg: Config) -> bool:
 
 def _load_openapi_corpus(
     specs_dir: Path,
-) -> tuple[dict[str, dict[str, int]], dict[str, set[str]]]:
+) -> tuple[dict[str, dict[str, int]], dict[str, set[str]], dict[str, str]]:
     per_file: dict[str, dict[str, int]] = {}
     unique_paths: dict[str, set[str]] = {}
-    for filename in SPEC_FILENAMES:
-        payload = json.loads((specs_dir / filename).read_text(encoding="utf-8"))
+    path_specs: dict[str, str] = {}
+    resolved_files, missing_files = _resolve_spec_files(specs_dir)
+    if missing_files:
+        msg = f"Missing OpenAPI spec files in {specs_dir}: {missing_files}"
+        raise FileNotFoundError(msg)
+    for spec_path in resolved_files:
+        payload = json.loads(spec_path.read_text(encoding="utf-8"))
         paths_obj = payload.get("paths", {})
         file_ops = 0
         for path, item in paths_obj.items():
@@ -590,8 +621,9 @@ def _load_openapi_corpus(
             methods = {m.upper() for m in item if m.lower() in HTTP_METHODS}
             file_ops += len(methods)
             unique_paths.setdefault(path, set()).update(methods)
-        per_file[filename] = {"paths": len(paths_obj), "ops": file_ops}
-    return per_file, unique_paths
+            path_specs.setdefault(path, spec_path.name)
+        per_file[spec_path.name] = {"paths": len(paths_obj), "ops": file_ops}
+    return per_file, unique_paths, path_specs
 
 
 def _classify_spec_paths(unique_paths: dict[str, set[str]]) -> tuple[int, int, list[str]]:
@@ -623,6 +655,115 @@ def _classify_spec_paths(unique_paths: dict[str, set[str]]) -> tuple[int, int, l
     return active_covered, deprecated_covered, uncovered_paths
 
 
+def _sample_param_value(param_name: str) -> str:
+    if "domain" in param_name:
+        return "example.com"
+    if "address" in param_name or "email" in param_name:
+        return "user@example.com"
+    if "ip" in param_name or "addr" in param_name:
+        return "1.2.3.4"
+    return f"sample-{param_name}"
+
+
+def _resolve_manifest_route_key(
+    segs: list[str],
+    cfg: Config,
+    route_index: dict[tuple[str, str], list[str]],
+) -> str:
+    ver, res = segs[0], segs[1]
+    if res.startswith("{"):
+        sub = segs[2] if len(segs) >= _SEG_MIN_DOMAIN_SCOPED else res
+        norm = sub.replace(".", "_").replace("-", "_")
+        alias_map = {"messages_mime": "mimemessage", "tag": "tags", "aggregates": "stats"}
+        return alias_map.get(norm, norm)
+    if (ver, res) in route_index:
+        static_segs = [
+            s.replace("-", "_").replace(".", "_") for s in segs[1:] if not s.startswith("{")
+        ]
+        for k in range(len(static_segs), 0, -1):
+            candidate = "_".join(static_segs[:k])
+            try:
+                _ = cfg[candidate]
+            except KeyError:
+                continue
+            return candidate
+        return route_index[ver, res][0]
+    return res.replace("-", "_").replace(".", "_")
+
+
+def _build_path_operations(
+    path_template: str,
+    methods: set[str],
+    spec_name: str,
+    cfg: Config,
+    route_index: dict[tuple[str, str], list[str]],
+) -> list[dict[str, Any]]:
+    segs = [s for s in path_template.split("/") if s]
+    version = segs[0] if segs else ""
+    domain: str | None = None
+    call_kwargs: dict[str, str] = {}
+    expected_segs: list[str] = [version] if version else []
+    for seg in segs[1:]:
+        if seg.startswith("{") and seg.endswith("}"):
+            param_name = seg[1:-1]
+            val = _sample_param_value(param_name)
+            if param_name in {"domain", "domain_name"} and domain is None:
+                domain = val
+            else:
+                call_kwargs[param_name] = val
+            expected_segs.append(val)
+        else:
+            expected_segs.append(seg)
+    expected_path = "/" + "/".join(expected_segs)
+    route_key = _resolve_manifest_route_key(segs, cfg, route_index) if len(segs) >= 2 else ""  # ruff: ignore[magic-value-comparison]
+    return [
+        {
+            "spec": spec_name,
+            "path_template": path_template,
+            "method": method,
+            "version": version,
+            "route_key": route_key,
+            "domain": domain,
+            "call_kwargs": call_kwargs,
+            "expected_path": expected_path,
+        }
+        for method in sorted(methods)
+    ]
+
+
+def build_openapi_operations_manifest(specs_dir: Path) -> dict[str, Any]:
+    """Build a concrete manifest of all OpenAPI path/method operations for contract tests.
+
+    Args:
+        specs_dir: Directory containing the 4 Mailgun OpenAPI JSON specifications.
+
+    Returns:
+        dict[str, Any]: Manifest containing counts and concrete operation entries.
+    """
+    _per_file, unique_paths, path_specs = _load_openapi_corpus(specs_dir)
+    cfg = Config()
+    route_index = _build_route_index()
+    operations: list[dict[str, Any]] = []
+
+    for path_template in sorted(unique_paths):
+        operations.extend(
+            _build_path_operations(
+                path_template,
+                unique_paths[path_template],
+                path_specs[path_template],
+                cfg,
+                route_index,
+            ),
+        )
+
+    return {
+        "specs_dir": specs_dir.name,
+        "unique_paths": len(unique_paths),
+        "unique_operations": len(operations),
+        "operations": operations,
+    }
+
+
 def verify_openapi_specs(specs_dir: Path) -> dict[str, Any]:
     """Parse all OpenAPI JSON specs in ``specs_dir`` and verify 100% route coverage.
 
@@ -632,7 +773,7 @@ def verify_openapi_specs(specs_dir: Path) -> dict[str, Any]:
     Returns:
         dict[str, Any]: Detailed spec counts, coverage totals, and any uncovered errors.
     """
-    per_file, unique_paths = _load_openapi_corpus(specs_dir)
+    per_file, unique_paths, _path_specs = _load_openapi_corpus(specs_dir)
     active_covered, deprecated_covered, uncovered_paths = _classify_spec_paths(unique_paths)
 
     unique_path_count = len(unique_paths)
@@ -678,7 +819,7 @@ def run_verification(
         tuple[int, dict[str, Any]]: Process exit code (`0` on success, `1` on failure) and report dict.
     """
     resolved_dir = _resolve_specs_dir(specs_dir)
-    missing_files = [name for name in SPEC_FILENAMES if not (resolved_dir / name).is_file()]
+    _resolved_files, missing_files = _resolve_spec_files(resolved_dir)
 
     manifest_report = verify_builtin_manifest()
     semver_report = verify_semver_invariants()
@@ -744,7 +885,22 @@ def main(argv: list[str] | None = None) -> int:
         dest="emit_json",
         help="Emit machine-readable JSON verification report.",
     )
+    parser.add_argument(
+        "--export-manifest",
+        type=Path,
+        default=None,
+        help="Optional output path to write the full OpenAPI operations manifest JSON.",
+    )
     args = parser.parse_args(argv)
+
+    if args.export_manifest is not None:
+        resolved_dir = _resolve_specs_dir(args.specs_dir)
+        manifest_data = build_openapi_operations_manifest(resolved_dir)
+        args.export_manifest.parent.mkdir(parents=True, exist_ok=True)
+        args.export_manifest.write_text(
+            json.dumps(manifest_data, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     exit_code, report = run_verification(
         specs_dir=args.specs_dir,

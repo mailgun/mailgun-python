@@ -65,16 +65,22 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install ".[async,speedups]"
-          pip install pytest pytest-asyncio responses pyfakefs hypothesis
+          pip install pytest pytest-asyncio pytest-cov responses pyfakefs hypothesis
 
       - name: Check type stubs
         run: python scripts/check_stubs.py --check
 
+      - name: Check CodeQL AST hygiene & pinned dependencies
+        run: python scripts/check_codeql_hygiene.py
+
       - name: Verify OpenAPI parity
         run: python scripts/verify_openapi_parity.py --allow-missing-specs
 
-      - name: Run Offline Test Suite
-        run: pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+      - name: Run Offline Test Suite with Coverage
+        run: pytest -v -m "not network" --cov=mailgun --cov-report=json
+
+      - name: Enforce Per-File 98% Coverage Gate
+        run: python scripts/check_per_file_coverage.py --min-coverage 98.0
 
   extras:
     name: Optional Extras & Sync-Only Verification
@@ -96,7 +102,7 @@ jobs:
           pip install -e ".[async,speedups]"
           pip install pytest pytest-asyncio responses pyfakefs hypothesis
           python scripts/verify_openapi_parity.py --allow-missing-specs
-          pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+          pytest -v -m "not network" tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
 
       - name: Test sync-only install without httpx2 or orjson
         run: |
@@ -144,4 +150,4 @@ jobs:
         run: python scripts/verify_openapi_parity.py --allow-missing-specs
 
       - name: Run Offline Test Suite
-        run: pytest -v tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+        run: pytest -v -m "not network" tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
