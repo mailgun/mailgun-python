@@ -77,7 +77,9 @@ class TestSecurityHardening:
     """Tests for TLS caching, TCPKeepAlive, cycle detection, and CWE-59 safe file open."""
 
     def test_tls_context_cached_and_tls12_minimum(self) -> None:
-        _create_tls_context.cache_clear()
+        cache_clear = getattr(_create_tls_context, "cache_clear", None)
+        if callable(cache_clear):
+            cache_clear()
         ctx1 = _create_tls_context()
         ctx2 = _create_tls_context()
         assert isinstance(ctx1, ssl.SSLContext)
@@ -262,7 +264,7 @@ class TestClientHardening:
         assert client._closed is True
         assert client._session is None
 
-        ep = client.domains
+        ep: Any = client.domains
         assert bool(client._closed) is False
         rehealed_session: Any = client._session
         assert rehealed_session is not None

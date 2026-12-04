@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
@@ -15,18 +16,9 @@ import pytest
 import requests
 
 from mailgun.builders import ChunkedStreamer, MailgunMessageBuilder
-from mailgun.client import AsyncClient, Client, _emit_unclosed_warning
+from mailgun.client import AsyncClient, Client
 from mailgun.config import Config, RetryPolicy
-from mailgun.endpoints import (
-    AsyncEndpoint,
-    BaseEndpoint,
-    Endpoint,
-    _lazy_complaints,
-    _lazy_mailboxes_credentials,
-    _lazy_resend_message,
-    _lazy_sending_queues,
-    _lazy_whitelists,
-)
+from mailgun.endpoints import AsyncEndpoint, BaseEndpoint, Endpoint
 from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.handlers.error_handler import ApiError
 from mailgun.testing import MockEndpoint, MockMailgunClient, MockResponse, _MockPingResult
@@ -62,18 +54,20 @@ class TestClientAndConfig98:
     """Tests covering remaining branches in client.py and config.py."""
 
     def test_emit_unclosed_warning_inactive_noop(self) -> None:
-        _emit_unclosed_warning([False], "should not warn")
+        emit_unclosed_warning = sys.modules["mailgun.client"].__dict__["_emit_unclosed_warning"]
+        emit_unclosed_warning([False], "should not warn")
 
     def test_client_self_heal_restores_auth_and_rearms_finalizer(self) -> None:
         client = Client(auth=("api", "key"), warn_unclosed=True)
         client.close()
         client.auth = None
-        client._finalizer = None
+        setattr(client, "_finalizer", None)
         session = client._ensure_session()
         assert session is not None
         assert client.auth == ("api", "key")
-        assert client._finalizer is not None
-        assert client._finalizer.alive
+        finalizer: Any = getattr(client, "_finalizer", None)
+        assert finalizer is not None
+        assert finalizer.alive
         client.close()
 
     def test_client_unknown_attr_raises_attribute_error(self) -> None:
@@ -200,9 +194,12 @@ class TestBuildersEndpointsWebhooksTestingModels98:
         data, files = mb.build()
         assert data["o:tracking"] == "yes"
         assert data["o:tag"] == "newsletter"
+        assert files is not None
         assert len(files) == 2
         # Close ChunkedStreamer created by attach_stream
-        files[1][1][1].close()
+        stream_obj = files[1][1][1]
+        assert isinstance(stream_obj, ChunkedStreamer)
+        stream_obj.close()
 
     def test_base_endpoint_stream_helpers_and_cast(self, tmp_path: Path) -> None:
         sample = tmp_path / "chunk.bin"
@@ -248,11 +245,16 @@ class TestBuildersEndpointsWebhooksTestingModels98:
         assert cur == {"page": "next"}
 
     def test_sync_endpoint_lazy_handlers_and_pagination_errors(self) -> None:
-        assert callable(_lazy_sending_queues())
-        assert callable(_lazy_mailboxes_credentials())
-        assert callable(_lazy_whitelists())
-        assert callable(_lazy_complaints())
-        assert callable(_lazy_resend_message())
+        endpoints_mod = sys.modules["mailgun.endpoints"]
+        for attr_name in (
+            "_lazy_sending_queues",
+            "_lazy_mailboxes_credentials",
+            "_lazy_whitelists",
+            "_lazy_complaints",
+            "_lazy_resend_message",
+        ):
+            lazy_loader = getattr(endpoints_mod, attr_name)
+            assert callable(lazy_loader())
 
         # Transient error where response has no .close()
         mock_session = MagicMock(spec=requests.Session)

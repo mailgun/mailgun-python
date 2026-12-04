@@ -77,8 +77,8 @@ class TestHandlerSecurityProperties:
     @given(
         domain=st.one_of(st.none(), st.text(max_size=64)),
         method=st.one_of(st.none(), st.sampled_from(["GET", "POST", "PUT", "DELETE", "PATCH"])),
-    )
-    @settings(max_examples=40, deadline=None)
+    )  # type: ignore[untyped-decorator]
+    @settings(max_examples=40, deadline=None)  # type: ignore[untyped-decorator]
     def test_all_handlers_never_crash_unhandled(
         self, domain: str | None, method: str | None
     ) -> None:
@@ -105,7 +105,7 @@ class TestRetryPolicyProperties:
         header_val=st.floats(
             min_value=-10.0, max_value=500.0, allow_nan=False, allow_infinity=False
         ),
-    )
+    )  # type: ignore[untyped-decorator]
     def test_retry_policy_clamping_and_bounds(
         self,
         max_retries: int,
@@ -135,7 +135,7 @@ class TestPydanticAndIdempotencyProperties:
     @given(
         local=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789._-", min_size=1, max_size=200),
         sub=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=1, max_size=50),
-    )
+    )  # type: ignore[untyped-decorator]
     def test_send_message_schema_linear_time_email_validation(self, local: str, sub: str) -> None:
         email = f"{local}@{sub}.example.com"
         t0 = time.perf_counter()
@@ -153,7 +153,7 @@ class TestPydanticAndIdempotencyProperties:
             max_size=10,
             unique_by=operator.itemgetter(0),
         )
-    )
+    )  # type: ignore[untyped-decorator]
     def test_idempotency_guard_dict_permutation_invariance(
         self, items: list[tuple[str, int]]
     ) -> None:

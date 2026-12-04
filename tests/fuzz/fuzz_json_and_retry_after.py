@@ -28,7 +28,7 @@ def TestOneInput(data: bytes) -> None:
     raw_text = fdp.ConsumeUnicodeNoSurrogates(128)
     retry_after_header = fdp.ConsumeUnicodeNoSurrogates(48)
     attempt = fdp.ConsumeIntInRange(0, 10)
-    status_code = fdp.PickValueInList([200, 429, 500, 502, 503, 504])
+    fdp.PickValueInList([200, 429, 500, 502, 503, 504])
 
     try:
         parsed = mailgun_json.loads(raw_text)
@@ -39,14 +39,15 @@ def TestOneInput(data: bytes) -> None:
 
     policy = RetryPolicy(max_retries=3, base_delay=0.1, max_delay=5.0, max_retry_after=10.0)
     try:
-        delay = policy.calculate_delay(
-            attempt=attempt,
-            status_code=status_code,
-            retry_after=retry_after_header,
-        )
+        delay = policy.calculate_delay(attempt)
         assert isinstance(delay, float)
         assert math.isfinite(delay)
         assert delay >= 0.0
+
+        parsed_retry_after = policy.parse_retry_after(retry_after_header)
+        if parsed_retry_after is not None:
+            assert math.isfinite(parsed_retry_after)
+            assert 0.0 <= parsed_retry_after <= policy.max_retry_after
     except (TypeError, ValueError, OverflowError):
         # Expected rejection of malformed Retry-After header inputs.
         pass
