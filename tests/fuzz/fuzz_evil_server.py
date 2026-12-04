@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import atheris
 import requests
@@ -81,10 +82,9 @@ def TestOneInput(data: bytes) -> None:
 
     with (
         Path(os.devnull).open("w") as devnull,
-        contextlib.redirect_stdout(
-            devnull,
-        ),
+        contextlib.redirect_stdout(devnull),
         contextlib.redirect_stderr(devnull),
+        patch("time.sleep", return_value=None),  # ruff: ignore[shared-clock-mock]
     ):
         try:
             target_method = fdp.PickValueInList(_HTTP_METHODS)
