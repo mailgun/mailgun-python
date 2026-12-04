@@ -676,5 +676,28 @@ class TestuzzCrash:
             Client(auth=("api", bad_key))
 
 
+class TestCryptoIdnaFuzzRegression:
+    """Regression tests for fuzz_crypto_idna crash-6731e5607069906f737f8867e9f3b15c951dda12."""
+
+    def test_replay_crash_6731e560_artifact(self) -> None:
+        from tests.fuzz.fuzz_crypto_idna import TestOneInput
+
+        # Exact payload from crash-6731e5607069906f737f8867e9f3b15c951dda12
+        TestOneInput(b"M('api', '***REDACTED***')")
+
+    def test_crypto_idna_and_secret_auth_boundaries(self) -> None:
+        from mailgun.security import SecretAuth
+
+        auth = SecretAuth(("api", "super-secret-key-12345"))
+        assert "super-secret-key-12345" not in repr(auth)
+        assert "super-secret-key-12345" not in str(auth)
+
+        with pytest.raises(ValueError, match="Invalid domain name encoding"):
+            SecurityGuard.normalize_domain("user@")
+
+        with pytest.raises(TypeError, match="Webhook timestamp"):
+            SecurityGuard.verify_webhook("signing-key", "tok", "١٢٣٤", "sig")
+
+
 if __name__ == "__main__":
     unittest.main()
