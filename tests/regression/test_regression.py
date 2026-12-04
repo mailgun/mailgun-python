@@ -1,8 +1,10 @@
 import base64
+import errno
 import logging
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import httpx2
 import pytest
@@ -727,6 +729,75 @@ class TestConfigRouterAndEvilServerFuzzRegression:
         t0 = time.perf_counter()
         TestOneInput(payload)
         assert time.perf_counter() - t0 < 1.0
+
+
+class TestTlsAndAttachmentsFuzzRegression:
+    """Regression tests for fuzz_tls_and_attachments crash-17fc84bea67f5a83ea2f8fe9059ec31306eebd3d."""
+
+    CRASH_ARTIFACT_B64 = "9y8ucmVzb2x2ZS9lLi8="
+
+    @pytest.mark.parametrize(
+        "malformed_ca_path",
+        [
+            "/.resolve/e.",
+            "/.resolve/e./",
+            "/.vol/invalid/node",
+            "certs/ca\x00bundle.pem",
+            "certs/ca\nbundle.pem",
+            "a" * 10000,
+        ],
+    )
+    def test_resolve_tls_verify_rejects_oserror_and_control_char_paths(
+        self,
+        malformed_ca_path: str,
+    ) -> None:
+        """Ensure OS-level stat errors (e.g. macOS /.resolve EINVAL) raise ValueError, not OSError."""
+        with pytest.raises(ValueError, match=r"Security Alert \(CWE-295\)"):
+            SecurityGuard.resolve_tls_verify(malformed_ca_path)
+
+    def test_resolve_tls_verify_translates_simulated_einval_on_any_os(self) -> None:
+        """Guarantee deterministic EINVAL -> ValueError translation on Linux/Windows CI too."""
+        with (
+            patch.object(
+                Path,
+                "exists",
+                side_effect=OSError(errno.EINVAL, "Invalid argument", "/.resolve/e."),
+            ),
+            pytest.raises(
+                ValueError,
+                match="Invalid or inaccessible CA bundle path",
+            ),
+        ):
+            SecurityGuard.resolve_tls_verify("/.resolve/e.")
+
+    def test_resolve_tls_verify_rejects_bytes_pathlike(self) -> None:
+        """Ensure PathLike returning bytes is rejected with ValueError instead of TypeError."""
+
+        class BytesPath:
+            def __fspath__(self) -> bytes:
+                return b"/.resolve/e."
+
+        with pytest.raises(ValueError, match="Security Alert \\(CWE-295\\)"):
+            SecurityGuard.resolve_tls_verify(BytesPath())
+
+    def test_validate_attachment_and_file_size_handle_volfs_einval(self) -> None:
+        """Ensure attachment path and file size validators also translate OS stat errors to ValueError."""
+        with pytest.raises(ValueError, match="Security Alert"):
+            SecurityGuard.validate_attachment_path("/.resolve/e.")
+
+        with pytest.raises(ValueError, match="Security Alert"):
+            SecurityGuard.check_file_size("/.resolve/e.")
+
+    def test_fuzz_crash_artifact_17fc84bea67f5a83(self) -> None:
+        """Replay exact libFuzzer artifact bytes (0xf7 + b'/.resolve/e./')."""
+        raw = base64.b64decode(self.CRASH_ARTIFACT_B64)
+        assert raw == b"\xf7/.resolve/e./"
+
+        atheris = pytest.importorskip("atheris")
+        from tests.fuzz.fuzz_tls_and_attachments import TestOneInput
+
+        assert atheris is not None
+        TestOneInput(raw)
 
 
 if __name__ == "__main__":

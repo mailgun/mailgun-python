@@ -315,14 +315,32 @@ class SecurityGuard:
         if verify is True:
             return True
         if isinstance(verify, (str, os.PathLike)):
-            ca_path = os.fspath(verify)
-            if not ca_path or not str(ca_path).strip():
+            try:
+                # Path(verify) invokes os.fspath() and raises TypeError on bytes PathLike
+                path_obj = Path(verify)
+                ca_path = str(verify) if isinstance(verify, str) else str(path_obj)
+            except TypeError as err:
+                msg = "Security Alert (CWE-295): CA bundle path must be a string path, not bytes."
+                raise ValueError(msg) from err
+
+            if not ca_path or not ca_path.strip() or not verify:
                 msg = "Security Alert (CWE-295): CA bundle path cannot be empty."
                 raise ValueError(msg)
-            if not Path(ca_path).exists():
+
+            if _PATH_CONTROL_CHAR_RE.search(ca_path):
+                msg = "Security Alert (CWE-295): CA bundle path contains forbidden control characters."
+                raise ValueError(msg)
+
+            try:
+                path_exists = path_obj.exists()
+            except (OSError, ValueError) as err:
+                msg = f"Security Alert (CWE-295): Invalid or inaccessible CA bundle path: {ca_path}"
+                raise ValueError(msg) from err
+
+            if not path_exists:
                 msg = f"Security Alert (CWE-295): CA bundle path does not exist: {ca_path}"
                 raise ValueError(msg)
-            return str(ca_path)
+            return ca_path
         msg = f"Security Alert (CWE-295): Invalid TLS verify value of type {type(verify).__name__}."
         raise ValueError(msg)
 
@@ -755,17 +773,30 @@ class SecurityGuard:
             A fully resolved, safe Path object.
 
         Raises:
-            ValueError: If the resolved path escapes the safe base directory.
+            ValueError: If the resolved path escapes the safe base directory or is invalid.
         """
         original_path = str(file_path)
-        target_path = Path(file_path).resolve()
+        if not original_path or _PATH_CONTROL_CHAR_RE.search(original_path):
+            msg = f"Security Alert: Invalid attachment path containing control characters: {original_path!r}"
+            raise ValueError(msg)
 
-        if not target_path.exists() or not target_path.is_file():
+        try:
+            target_path = Path(file_path).resolve()
+            is_valid_file = target_path.exists() and target_path.is_file()
+        except (OSError, ValueError) as err:
+            msg = f"Security Alert: Invalid attachment path or OS resolution error: {file_path}"
+            raise ValueError(msg) from err
+
+        if not is_valid_file:
             msg = f"Security Alert: Invalid attachment path or not a file: {file_path}"
             raise ValueError(msg)
 
         if safe_base_dir is not None:
-            base_path = Path(safe_base_dir).resolve()
+            try:
+                base_path = Path(safe_base_dir).resolve()
+            except (OSError, ValueError) as err:
+                msg = f"Security Alert: Invalid safe_base_dir path: {safe_base_dir}"
+                raise ValueError(msg) from err
             if not target_path.is_relative_to(base_path):
                 raise ValueError("Security Alert (CWE-22): Path traversal attempt detected.")
         else:
@@ -816,16 +847,22 @@ class SecurityGuard:
         instead of wasting memory reading it and wasting bandwidth sending it.
 
         Raises:
-            ValueError: If the file exceeds the maximum allowed size.
+            ValueError: If the file is invalid or exceeds the maximum allowed size.
         """
         path = Path(file_path)
 
+        try:
+            is_regular = path.is_file()
+            size_bytes = path.stat().st_size if is_regular else 0
+        except (OSError, ValueError) as err:
+            msg = f"Security Alert (CWE-400): Invalid or inaccessible file path: {path}"
+            raise ValueError(msg) from err
+
         # MUST assert it's a regular file to reject infinite /dev/zero or FIFOs
-        if not path.is_file():
+        if not is_regular:
             msg = f"Security Alert (CWE-400): Path is not a regular file: {path}"
             raise ValueError(msg)
 
-        size_bytes = path.stat().st_size
         max_bytes = max_size_mb * 1024 * 1024
 
         if size_bytes > max_bytes:
