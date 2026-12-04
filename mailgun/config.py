@@ -351,13 +351,13 @@ class Config:
         if any(action in route_parts for action in ("activate", "deactivate")):
             return {
                 "base": self._build_base_url(APIVersion.V4),
-                "keys": (
+                "keys": [
                     self._DOMAINS_RESOURCE,
                     "{authority_name}",
                     "keys",
                     "{selector}",
                     route_parts[-1],
-                ),
+                ],
             }
 
         mapped_parts: list[str] = [self._DOMAIN_ALIASES.get(p, p) for p in route_parts]
