@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 else:
     ValidationError = pydantic.ValidationError
 
-from mailgun.ext.pydantic.models import SendMessageSchema  # noqa: E402
+from mailgun.ext.pydantic.models import SendMessageSchema  # ruff: ignore[module-import-not-at-top-of-file]
 
 
 class TestPydanticMessageSchema:
@@ -101,3 +101,9 @@ class TestPydanticMessageSchema:
         """Coverage: Hits validate_body fallback."""
         with pytest.raises(ValueError, match="must contain at least one body part"):
             SendMessageSchema(to="a@b.com", from_="a@b.com")
+
+    def test_schema_rejects_control_chars_in_display_name_and_subject(self) -> None:
+        with pytest.raises(ValueError, match="CWE-113"):
+            SendMessageSchema(to="Display\x00Name <a@b.com>", from_="a@b.com", text="hi")
+        with pytest.raises(ValueError, match="CWE-113"):
+            SendMessageSchema(to="a@b.com", from_="a@b.com", subject="Hi\x07", text="hi")

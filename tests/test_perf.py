@@ -141,6 +141,7 @@ def test_async_client_concurrent_throughput(benchmark: Any) -> None:
             # Use setattr to bypass static read-only property restrictions
             setattr(client, "_client", new_httpx_client)
         except AttributeError:
+            # Intentional fallback when _client is a read-only property
             pass
 
         # Always attempt to set the underlying v1.7.0+ private variable just in case

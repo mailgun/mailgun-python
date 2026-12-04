@@ -246,6 +246,7 @@ class TestClientHardening:
         client_env.close()
 
     def test_client_warn_unclosed_false_suppresses_warning(self) -> None:
+        gc.collect()
         with warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
             client = Client(auth=("api", "key"), warn_unclosed=False)
@@ -262,15 +263,15 @@ class TestClientHardening:
         assert client._session is None
 
         ep = client.domains
-        assert bool(getattr(client, "_closed")) is False
-        rehealed_session: Any = getattr(client, "_session")
+        assert bool(client._closed) is False
+        rehealed_session: Any = client._session
         assert rehealed_session is not None
         assert rehealed_session is not first_session
         assert rehealed_session.trust_env is False
         assert isinstance(
             rehealed_session.get_adapter("https://api.mailgun.net"), SecureHTTPAdapter
         )
-        assert getattr(ep, "_session") is rehealed_session
+        assert ep._session is rehealed_session
         client.close()
 
         with client as healed:
@@ -297,7 +298,7 @@ class TestClientHardening:
                 warn_unclosed=False,
             )
             _ = ac_no_retry._client
-            assert mock_transport.call_args.kwargs["retries"] == 3
+            assert mock_transport.call_args.kwargs["retries"] == 0
 
 
 class TestEndpointRetryAndStreamRewind:

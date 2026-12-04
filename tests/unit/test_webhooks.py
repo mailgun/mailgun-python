@@ -70,11 +70,18 @@ def test_verify_webhook_payload_rejects_malformed_and_tampered() -> None:
     token = "abc-token"
     sig = _sign(key, now, token)
 
-    assert verify_webhook_payload({"signature": {"timestamp": now, "token": token, "signature": "bad"}}, key) is False
+    assert (
+        verify_webhook_payload(
+            {"signature": {"timestamp": now, "token": token, "signature": "bad"}}, key
+        )
+        is False
+    )
     assert verify_webhook_payload("{not-json", key) is False
     assert verify_webhook_payload(b"\xff\xfe", key) is False
     assert verify_webhook_payload("[1, 2, 3]", key) is False
-    assert verify_webhook_payload({"timestamp": True, "token": token, "signature": sig}, key) is False
+    assert (
+        verify_webhook_payload({"timestamp": True, "token": token, "signature": sig}, key) is False
+    )
     assert verify_webhook_payload({"token": token}, key) is False
 
 
