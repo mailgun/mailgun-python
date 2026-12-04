@@ -390,21 +390,6 @@ class BaseEndpoint:
                 stream_obj.seek(offset)
 
     @staticmethod
-    def _reset_stream_pointers(files: Any) -> None:
-        """Ensure the idempotency of file generators and buffers during retries."""
-        if not isinstance(files, list):
-            return
-        for _, file_tuple in files:
-            if isinstance(file_tuple, tuple) and len(file_tuple) >= 2:  # noqa: PLR2004
-                file_obj = file_tuple[1]
-                # If it's our ChunkedStreamer, close current FD, so __iter__ open it again
-                if hasattr(file_obj, "close") and hasattr(file_obj, "chunk_size"):
-                    file_obj.close()
-                # If it's BytesIO or an opened file
-                elif hasattr(file_obj, "seek"):
-                    file_obj.seek(0)
-
-    @staticmethod
     def _prepare_payload(
         data: Any | None,
         files: Any | None,
@@ -748,7 +733,7 @@ class Endpoint(BaseEndpoint):
             return mock_resp
 
         req_method = getattr(self._session, safe_method.lower())
-        policy = getattr(self, "retry_policy", None) or RetryPolicy()
+        policy = self.retry_policy or RetryPolicy()
         max_attempts = policy.max_retries + 1
 
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
@@ -776,7 +761,7 @@ class Endpoint(BaseEndpoint):
                     **safe_kwargs,
                 )
 
-                status_code = getattr(response, "status_code", 200)
+                status_code = response.status_code
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
@@ -1206,7 +1191,7 @@ class AsyncEndpoint(BaseEndpoint):
         if files is not None:
             request_kwargs["files"] = files
 
-        policy = getattr(self, "retry_policy", None) or RetryPolicy()
+        policy = self.retry_policy or RetryPolicy()
         max_attempts = policy.max_retries + 1
 
         sys.audit("mailgun.api.request", safe_method.upper(), safe_url_for_log)
@@ -1227,7 +1212,7 @@ class AsyncEndpoint(BaseEndpoint):
                     async with httpx2.AsyncClient(verify=tls_ctx) as temp_client:
                         response = await temp_client.request(**request_kwargs)
 
-                status_code = getattr(response, "status_code", 200)
+                status_code = response.status_code
                 is_transient_error = status_code in {429, 500, 502, 503, 504}
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:

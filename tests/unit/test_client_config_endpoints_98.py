@@ -224,12 +224,17 @@ class TestBuildersEndpointsWebhooksTestingModels98:
         assert BaseEndpoint._has_unseekable_stream([("a", ("f1", cs))]) is False
         assert BaseEndpoint._has_unseekable_stream([("d", ("f4", _NoTellSeekStream()))]) is True
 
-        # _reset_stream_pointers with non-list, non-tuple entries, and seekable BytesIO
-        BaseEndpoint._reset_stream_pointers("not-a-list")
+        # _snapshot_stream_offsets and _rewind_streams with non-list, non-tuple entries, and seekable BytesIO
+        assert BaseEndpoint._snapshot_stream_offsets("not-a-list") == []
         bio = io.BytesIO(b"abc")
+        bio.seek(2)
+        snaps_bio = BaseEndpoint._snapshot_stream_offsets(
+            [("k", "not-a-tuple"), ("k2", ("f", bio))]
+        )
+        assert snaps_bio == [(bio, 2)]
         bio.read()
-        BaseEndpoint._reset_stream_pointers([("k", "not-a-tuple"), ("k2", ("f", bio))])
-        assert bio.tell() == 0
+        BaseEndpoint._rewind_streams(snaps_bio)
+        assert bio.tell() == 2
 
         # _handle_api_error re-raises ApiError directly
         err = ApiError("already wrapped")
