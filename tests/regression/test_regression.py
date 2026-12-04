@@ -682,6 +682,7 @@ class TestCryptoIdnaFuzzRegression:
     """Regression tests for fuzz_crypto_idna crash-6731e5607069906f737f8867e9f3b15c951dda12."""
 
     def test_replay_crash_6731e560_artifact(self) -> None:
+        pytest.importorskip("atheris")
         from tests.fuzz.fuzz_crypto_idna import TestOneInput
 
         # Exact payload from crash-6731e5607069906f737f8867e9f3b15c951dda12
@@ -705,8 +706,6 @@ class TestConfigRouterAndEvilServerFuzzRegression:
     """Regression tests for fuzz_config_router crash and fuzz_evil_server timeout."""
 
     def test_domains_keys_activate_returns_list_keys(self) -> None:
-        from tests.fuzz.fuzz_config_router import TestOneInput
-
         cfg = Config()
         for key in ("domains_keys_activate", "domains_keys_deactivate"):
             url_data, headers = cfg[key]
@@ -715,12 +714,16 @@ class TestConfigRouterAndEvilServerFuzzRegression:
             assert url_data["keys"][-1] in {"activate", "deactivate"}
             assert isinstance(headers, dict)
 
+        pytest.importorskip("atheris")
+        from tests.fuzz.fuzz_config_router import TestOneInput
+
         # Replay exact crash-9e6574fbf7b2de124c06f2c30b998541fda1e039 payload
         TestOneInput(base64.b64decode("AEAvZG9tYWluc19rZXlzX2FjdGl2YXRlBgAAAAAAAAA="))
 
     def test_evil_server_timeout_payload_completes_fast(self) -> None:
         import time
 
+        pytest.importorskip("atheris")
         from tests.fuzz.fuzz_evil_server import TestOneInput
 
         payload = base64.b64decode(
