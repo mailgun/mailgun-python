@@ -427,7 +427,11 @@ do_not_mutate = [
   "mailgun/routes.py",
   "mailgun/types.py",
 ]
-also_copy = [ "scripts/", "tests/" ]
+also_copy = [
+  "scripts/",
+  "tests/unit/",
+  "tests/regression/",
+]
 pytest_add_cli_args = [
   "-o",
   "addopts=",

@@ -153,6 +153,49 @@ test_examples() {
 # ==============================================================================
 # SECURITY & FUZZING
 # ==============================================================================
+harvest_dict() {
+    # Extract libFuzzer "Recommended dictionary" blocks from logs/*/fuzz_output.log,
+    # normalize escapes, and merge with static SDK tokens via harvest_fuzzer_dict.py --write.
+    python - <<'PY'
+from pathlib import Path
+import re
+
+dict_path = Path("tests/fuzz/fuzz.dict")
+log_files = sorted(Path("logs").glob("*/fuzz_output.log"))
+existing = dict_path.read_text(encoding="utf-8") if dict_path.is_file() else ""
+
+extracted: list[str] = []
+in_block = False
+for log_file in log_files:
+    for raw_line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if line == "###### Recommended dictionary.":
+            in_block = True
+            continue
+        if line == "###### End of recommended dictionary.":
+            in_block = False
+            continue
+        if in_block and line.startswith('"'):
+            # Strip trailing '# Uses: N' comment and normalize octal \000 -> hex \x00
+            token_part = line.split('" # Uses:', 1)[0]
+            if not token_part.endswith('"'):
+                token_part += '"'
+            inner = token_part[1:-1]
+            inner = re.sub(
+                r"\\([0-7]{3})",
+                lambda m: f"\\x{int(m.group(1), 8):02x}",
+                inner,
+            )
+            extracted.append(f'"{inner}"')
+
+if extracted:
+    with dict_path.open("a", encoding="utf-8") as fh:
+        fh.write("\n" + "\n".join(extracted) + "\n")
+print(f"Extracted {len(extracted)} recommended dictionary entries from {len(log_files)} logs.")
+PY
+    python scripts/harvest_fuzzer_dict.py --write
+}
+
 fuzz_all() {
     local duration=${1:-30}
     if [ $# -gt 0 ]; then shift; fi
@@ -160,48 +203,74 @@ fuzz_all() {
     local fuzzer_dir="tests/fuzz"
     local corpus_dir="tests/fuzz/corpus"
     local log_dir="logs"
-    local python_bin="$(which python)"
+    local python_bin
+    python_bin="$(which python)"
+    local repo_root
+    repo_root="$(pwd)"
     export MAILGUN_DISABLE_BROWSER=1
 
     mkdir -p "$log_dir"
 
-    # Find all fuzzers
     shopt -s nullglob
     local fuzzers=("$fuzzer_dir"/fuzz_*.py)
     shopt -u nullglob
 
-    info "🚀 Starting security fuzzing suite..."
+    local pids=()
+    local names=()
+
+    info "🚀 Starting security fuzzing suite (${duration}s per fuzzer)..."
 
     for fuzzer in "${fuzzers[@]}"; do
-        local fuzzer_name=$(basename "$fuzzer" .py)
-        # Create a dedicated directory for THIS specific fuzzer
+        local fuzzer_name
+        fuzzer_name=$(basename "$fuzzer" .py)
+        if [[ -n "${FUZZ_FILTER:-}" && ! "$fuzzer_name" =~ $FUZZ_FILTER ]]; then
+            continue
+        fi
+
         local fuzzer_work_dir="$log_dir/$fuzzer_name"
-        local fuzzer_corpus="$(pwd)/$corpus_dir/$fuzzer_name"
+        local fuzzer_corpus="$repo_root/$corpus_dir/$fuzzer_name"
 
-        mkdir -p "$fuzzer_work_dir"
-        mkdir -p "$fuzzer_corpus"
-
+        mkdir -p "$fuzzer_work_dir" "$fuzzer_corpus"
         echo "🔍 Running fuzzer: $fuzzer_name (Dir: $fuzzer_work_dir)"
 
-        # Isolate execution:
-        # 1. Change directory into the specific log folder for this fuzzer
-        # 2. Run the python script from there
-        # 3. Use absolute paths for the script, dictionary, and corpus
         (
             cd "$fuzzer_work_dir"
-            "$python_bin" "$(pwd)/../../$fuzzer" \
-                -dict="$(pwd)/../../tests/fuzz/fuzz.dict" \
+            "$python_bin" "$repo_root/$fuzzer" \
+                -dict="$repo_root/tests/fuzz/fuzz.dict" \
                 -max_total_time="$duration" \
                 -artifact_prefix="./" \
-                "$fuzzer_corpus" \
                 -timeout=5 \
+                -shrink=1 \
+                "$fuzzer_corpus" \
                 "$@" > "fuzz_output.log" 2>&1
         ) &
+        pids+=($!)
+        names+=("$fuzzer_name")
     done
 
-    echo "⏳ All fuzzers launched in isolation. Waiting for completion..."
-    wait
-    success "✅ All fuzz tests finished."
+    echo "⏳ Waiting for ${#pids[@]} fuzzers to complete..."
+    local failures=0
+    for i in "${!pids[@]}"; do
+        if ! wait "${pids[$i]}"; then
+            error "Fuzzer '${names[$i]}' exited with non-zero status! Check $log_dir/${names[$i]}/fuzz_output.log"
+            failures=$((failures + 1))
+        fi
+    done
+
+    # Check for crash/oom/timeout artifacts written to work dirs
+    local artifacts
+    artifacts=$(find "$log_dir" -maxdepth 2 \( -name 'crash-*' -o -name 'oom-*' -o -name 'leak-*' -o -name 'timeout-*' \) 2>/dev/null || true)
+    if [[ -n "$artifacts" ]]; then
+        error "Fuzzing artifacts detected:"
+        echo "$artifacts"
+        return 1
+    fi
+
+    if [ "$failures" -gt 0 ]; then
+        return 1
+    fi
+
+    success "✅ All fuzz tests finished cleanly."
 }
 
 mutation() {
@@ -347,7 +416,7 @@ COMMAND=$1
 shift # Remove the command from the arguments list, leaving only extra flags
 
 case "$COMMAND" in
-    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|help)
+    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|mutation|help)
         "$COMMAND" "$@" # Execute the function with any remaining arguments
         ;;
     *)
