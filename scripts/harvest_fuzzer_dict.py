@@ -85,6 +85,18 @@ def unescape_dict_line(line: str) -> bytes | None:
                 out.append(ord(nxt))
                 idx += 2
                 continue
+            if nxt == "n":
+                out.append(0x0A)
+                idx += 2
+                continue
+            if nxt == "r":
+                out.append(0x0D)
+                idx += 2
+                continue
+            if nxt == "t":
+                out.append(0x09)
+                idx += 2
+                continue
         out.extend(ch.encode("utf-8"))
         idx += 1
     return bytes(out)
