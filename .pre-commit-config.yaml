@@ -261,9 +261,10 @@ repos:
         language: system
         pass_filenames: false
       - id: check-openapi-parity
-        name: "🌐 api · Verify OpenAPI route parity"
+        name: 🌐 api · Verify OpenAPI route parity
         entry: python scripts/verify_openapi_parity.py --allow-missing-specs
-        language: system
+        language: python
+        additional_dependencies: ["requests>=2.33.0"]
         pass_filenames: false
 
 # TODO: Enable it for a single check
