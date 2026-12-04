@@ -9,6 +9,10 @@
 *.yml text eol=lf
 
 # Exclude some files from exporting
+.clusterfuzzlite export-ignore
+.editorconfig export-ignore
 .gitattributes export-ignore
 .gitignore export-ignore
 .github export-ignore
+.pre-commit-config.yaml export-ignore
+scripts export-ignore

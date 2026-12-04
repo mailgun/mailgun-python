@@ -28,5 +28,7 @@ prune conda.recipe
 # Exclude test files (optional - include if you want tests in sdist)
 prune tests
 
-# Exclude CI/CD configs
+# Exclude CI/CD, scripts, and fuzzing infra
 prune .github
+prune .clusterfuzzlite
+prune scripts

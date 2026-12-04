@@ -50,10 +50,25 @@ format() {
 
 lint() {
     # Example: ./manage.sh lint
-    info "Running Ruff linter (replaces Flake8/Pylint)..."
-    ruff check "${SRC_DIR}" "${TEST_DIR}"
+    info "Running Ruff lint & format checks..."
+    ruff check "${SRC_DIR}" "${TEST_DIR}" scripts
+    ruff format --check "${SRC_DIR}" "${TEST_DIR}" scripts
     info "Running MyPy strict type checking..."
-    mypy "${SRC_DIR}" "${TEST_DIR}"
+    mypy --strict "${SRC_DIR}"
+    info "Running Pyright type checking..."
+    pyright "${SRC_DIR}"
+    info "Running slotscheck verification..."
+    slotscheck -m "${SRC_DIR}"
+    info "Checking tracked .pyi stubs..."
+    python scripts/check_stubs.py --check
+    info "Running CodeQL AST hygiene check..."
+    python scripts/check_codeql_hygiene.py
+    info "Running Bandit security scan..."
+    bandit -c pyproject.toml -r "${SRC_DIR}"
+    if command -v typos >/dev/null 2>&1; then
+        info "Running Typos spell check..."
+        typos "${SRC_DIR}" "${TEST_DIR}" scripts README.md CHANGELOG.md MIGRATION.md SECURITY.md
+    fi
     success "Linting passed!"
 }
 
@@ -85,8 +100,9 @@ test_integration() {
 
 test_cov() {
     # Example: ./manage.sh test_cov
-    info "Running tests with Coverage requirements (Fail under 80%)..."
-    pytest -n auto --cov="${SRC_DIR}" "${TEST_DIR}" --cov-fail-under=80 --cov-report=term-missing --cov-report=html
+    info "Running offline tests with >=98% global & per-file branch coverage gates..."
+    pytest -m "not network" --cov="${SRC_DIR}" --cov-branch "${TEST_DIR}" --cov-fail-under=98 --cov-report=term-missing --cov-report=json --cov-report=html
+    python scripts/check_per_file_coverage.py --min-coverage 98.0
     success "Coverage report generated in htmlcov/index.html"
 }
 
@@ -186,6 +202,12 @@ fuzz_all() {
     echo "⏳ All fuzzers launched in isolation. Waiting for completion..."
     wait
     success "✅ All fuzz tests finished."
+}
+
+mutation() {
+    # Example: ./manage.sh mutation
+    info "Running mutmut mutation testing suite..."
+    python scripts/run_mutmut_gate.py --clean "$@"
 }
 
 # ==============================================================================
@@ -296,6 +318,7 @@ help() {
     echo ""
     echo -e "${YELLOW}Security & Fuzzing:${NC}"
     echo "  fuzz_all          - Run all fuzz tests (pass duration in seconds as first arg)"
+    echo "  mutation          - Run mutmut mutation testing gate"
     echo ""
     echo -e "${YELLOW}Performance & Security:${NC}"
     echo "  perf_bench        - Run pytest-benchmark suite"

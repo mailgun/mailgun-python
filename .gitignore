@@ -112,8 +112,15 @@ tests/fuzz/corpus/fuzz_*/golden_*.json
 crash-*
 leak-*
 slow-*
+oom-*
+timeout-*
 fuzz-*.log
-.clusterfuzzlite/
+mutants/
+.mutmut-cache
+.coverage*
+coverage.json
+.audit-venv/
+.mesh/
 *.prof
 profile.html
 profile.json
@@ -125,6 +132,7 @@ profile.json
 .coverage
 .coverage.*
 .coverage*
+coverage.json
 cover/
 htmlcov
 htmlcov/

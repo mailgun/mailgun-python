@@ -247,6 +247,25 @@ repos:
       - id: checkmake
         name: "🔧 build · Lint Makefile"
 
+  # Repository contract & AST hygiene gates
+  - repo: local
+    hooks:
+      - id: check-stubs
+        name: "🐍 types · Verify .pyi stubs sync"
+        entry: python scripts/check_stubs.py --check
+        language: system
+        pass_filenames: false
+      - id: check-codeql-hygiene
+        name: "🔒 security · AST CodeQL hygiene gate"
+        entry: python scripts/check_codeql_hygiene.py
+        language: system
+        pass_filenames: false
+      - id: check-openapi-parity
+        name: "🌐 api · Verify OpenAPI route parity"
+        entry: python scripts/verify_openapi_parity.py --allow-missing-specs
+        language: system
+        pass_filenames: false
+
 # TODO: Enable it for a single check
 #  - repo: https://github.com/tcort/markdown-link-check
 #    rev: v3.14.2
