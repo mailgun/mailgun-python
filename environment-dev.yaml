@@ -18,6 +18,7 @@ dependencies:
   # tests
   - conda-forge::pyfakefs
   - coverage >=4.5.4
+  - cryptography
   - hypothesis
   - openssl
   - pytest >=9.0.3

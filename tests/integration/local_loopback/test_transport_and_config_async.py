@@ -5,10 +5,11 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING
 
+import pytest
+
 from mailgun.builders import ChunkedStreamer, MailgunMessageBuilder
 from mailgun.client import AsyncClient
 from mailgun.config import RetryPolicy
-from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.security import SecurityGuard
 from tests.integration.local_loopback._servers import BehaviorLoopbackServer, ScriptedResponse
 
@@ -112,6 +113,9 @@ async def test_async_message_builder_and_schema_delivery(
     behavior_server: BehaviorLoopbackServer,
 ) -> None:
     """MailgunMessageBuilder and SendMessageSchema deliver valid payloads over P-384 HTTPS."""
+    pytest.importorskip("pydantic")
+    from mailgun.ext.pydantic.models import SendMessageSchema
+
     tls_ctx = SecurityGuard.create_tls_context(ca_bundle=behavior_server.ca_pem)
 
     builder = (

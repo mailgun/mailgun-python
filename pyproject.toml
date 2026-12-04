@@ -101,6 +101,7 @@ optional-dependencies.spelling = [ "typos" ]
 optional-dependencies.tests = [
   "codecov>=2.0.16",
   "coverage>=4.5.4",
+  "cryptography",
   "httpx2 >=2.7.0",
   "hypothesis",
   "pydantic>=2.13.4",

@@ -6,13 +6,9 @@ import datetime as dt
 import ipaddress
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 
 if TYPE_CHECKING:
@@ -34,8 +30,13 @@ def has_live_credentials() -> bool:
     return bool(os.environ.get("APIKEY") and os.environ.get("DOMAIN"))
 
 
-def _generate_ca(common_name: str) -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
+def _generate_ca(common_name: str) -> tuple[Any, Any]:
     """Generate a self-signed ECDSA P-384 (SECP384R1 + SHA-384) root CA."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
     key = ec.generate_private_key(ec.SECP384R1())
     now = dt.datetime.now(dt.UTC)
     subject = issuer = x509.Name(
@@ -77,10 +78,15 @@ def _generate_ca(common_name: str) -> tuple[ec.EllipticCurvePrivateKey, x509.Cer
 
 
 def _generate_leaf(
-    ca_key: ec.EllipticCurvePrivateKey,
-    ca_cert: x509.Certificate,
-) -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
+    ca_key: Any,
+    ca_cert: Any,
+) -> tuple[Any, Any]:
     """Generate an ECDSA P-384 leaf certificate for 127.0.0.1 and localhost."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
     key = ec.generate_private_key(ec.SECP384R1())
     now = dt.datetime.now(dt.UTC)
     subject = x509.Name(
@@ -134,6 +140,8 @@ def _generate_leaf(
 
 def generate_p384_ca_and_leaf(cert_dir: Path) -> P384CertBundle:
     """Create ephemeral ECDSA P-384 CA, localhost/127.0.0.1 leaf, and wrong CA PEM files."""
+    from cryptography.hazmat.primitives import serialization
+
     cert_dir.mkdir(parents=True, exist_ok=True)
     ca_key, ca_cert = _generate_ca("Mailgun Loopback P-384 Root CA")
     leaf_key, leaf_cert = _generate_leaf(ca_key, ca_cert)
@@ -166,5 +174,6 @@ def generate_p384_ca_and_leaf(cert_dir: Path) -> P384CertBundle:
 @pytest.fixture(scope="session")
 def p384_certs(tmp_path_factory: pytest.TempPathFactory) -> P384CertBundle:
     """Provide session-scoped ephemeral ECDSA P-384 certificates for loopback HTTPS."""
+    pytest.importorskip("cryptography")
     cert_dir = tmp_path_factory.mktemp("p384_certs")
     return generate_p384_ca_and_leaf(cert_dir)
