@@ -6,11 +6,11 @@ import operator
 import time
 from typing import Any
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from mailgun.config import RetryPolicy
-from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.handlers.bounce_classification_handler import handle_bounce_classification
 from mailgun.handlers.default_handler import handle_default
 from mailgun.handlers.domains_handler import (
@@ -41,6 +41,11 @@ from mailgun.handlers.tags_handler import handle_tags
 from mailgun.handlers.templates_handler import handle_templates
 from mailgun.handlers.users_handler import handle_users
 from mailgun.security import IdempotencyGuard
+
+
+pytest.importorskip("pydantic")
+
+from mailgun.ext.pydantic.models import SendMessageSchema
 
 
 ALL_HANDLERS: tuple[Any, ...] = (

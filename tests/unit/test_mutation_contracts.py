@@ -12,11 +12,15 @@ from mailgun.builders import MailgunMessageBuilder
 from mailgun.client import Client, _coerce_timeout
 from mailgun.config import Config, RetryPolicy
 from mailgun.endpoints import BaseEndpoint
-from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.handlers.default_handler import handle_default
 from mailgun.handlers.error_handler import DeliverabilityError
 from mailgun.security import SecurityGuard, SpamGuard
 from mailgun.webhooks import verify_webhook_signature
+
+
+pytest.importorskip("pydantic")
+
+from mailgun.ext.pydantic.models import SendMessageSchema
 
 
 class TestMutationContracts:

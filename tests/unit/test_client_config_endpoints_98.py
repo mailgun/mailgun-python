@@ -19,10 +19,14 @@ from mailgun.builders import ChunkedStreamer, MailgunMessageBuilder
 from mailgun.client import AsyncClient, Client
 from mailgun.config import Config, RetryPolicy
 from mailgun.endpoints import AsyncEndpoint, BaseEndpoint, Endpoint
-from mailgun.ext.pydantic.models import SendMessageSchema
 from mailgun.handlers.error_handler import ApiError
 from mailgun.testing import MockEndpoint, MockMailgunClient, MockResponse, _MockPingResult
 from mailgun.webhooks import WebhookVerificationError, parse_webhook_event
+
+
+pytest.importorskip("pydantic")
+
+from mailgun.ext.pydantic.models import SendMessageSchema
 
 
 class _NoTellSeekStream:

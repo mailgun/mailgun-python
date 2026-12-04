@@ -96,10 +96,10 @@ jobs:
           python-version: '3.14'
           cache: 'pip'
 
-      - name: Test [async,speedups] (orjson + httpx2)
+      - name: Test [async,speedups,pydantic] (orjson + httpx2)
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[async,speedups]"
+          pip install -e ".[async,speedups,pydantic]"
           pip install pytest pytest-asyncio responses pyfakefs hypothesis
           python scripts/verify_openapi_parity.py --allow-missing-specs
           pytest -v -m "not network" tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
@@ -137,10 +137,10 @@ jobs:
       - name: Verify native ARM64 interpreter (no x64 Prism emulation)
         run: python -c "import platform, struct; m = platform.machine().upper(); print(m, struct.calcsize('P') * 8); assert m in {'ARM64', 'AARCH64'}, f'Expected native ARM64, got {m}'"
 
-      - name: Install package with [async,speedups] and test dependencies
+      - name: Install package with [async,speedups,pydantic] and test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[async,speedups]"
+          pip install -e ".[async,speedups,pydantic]"
           pip install pytest pytest-asyncio responses pyfakefs hypothesis
 
       - name: Check type stubs
