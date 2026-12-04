@@ -57,9 +57,6 @@ PREFERRED_TLS_GROUPS_STRICT: Final[tuple[str, ...]] = (
     "secp521r1",
     "X448",
 )
-_HARDENED_TLS12_CIPHERS: Final[str] = (
-    "ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:!aNULL:!eNULL:!MD5:!3DES:!RC4:!SHA1:!kRSA"
-)
 
 ALLOWED_HOSTS: Final = frozenset(
     {"mailgun.net", "mailgun.org", "mailgun.com", "localhost", "127.0.0.1"},
@@ -132,8 +129,6 @@ def _build_tls_context(
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     if hasattr(ssl, "OP_NO_COMPRESSION"):
         context.options |= ssl.OP_NO_COMPRESSION
-    with contextlib.suppress(ssl.SSLError):
-        context.set_ciphers(_HARDENED_TLS12_CIPHERS)
     _configure_tls_groups(
         context,
         allow_256bit_ecc=_resolve_allow_256bit_ecc(allow_256bit_ecc=allow_256bit_ecc),
