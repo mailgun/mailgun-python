@@ -337,7 +337,7 @@ preview = true
     "line-contains-todo",
 ]
 "tests/fuzz/**" = [
-    "shared-clock-mock",
+    "RUF063",
 ]
 
 [tool.ruff.lint.pylint]
