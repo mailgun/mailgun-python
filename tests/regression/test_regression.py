@@ -699,5 +699,35 @@ class TestCryptoIdnaFuzzRegression:
             SecurityGuard.verify_webhook("signing-key", "tok", "١٢٣٤", "sig")
 
 
+class TestConfigRouterAndEvilServerFuzzRegression:
+    """Regression tests for fuzz_config_router crash and fuzz_evil_server timeout."""
+
+    def test_domains_keys_activate_returns_list_keys(self) -> None:
+        from tests.fuzz.fuzz_config_router import TestOneInput
+
+        cfg = Config()
+        for key in ("domains_keys_activate", "domains_keys_deactivate"):
+            url_data, headers = cfg[key]
+            assert isinstance(url_data["base"], str)
+            assert isinstance(url_data["keys"], list)
+            assert url_data["keys"][-1] in {"activate", "deactivate"}
+            assert isinstance(headers, dict)
+
+        # Replay exact crash-9e6574fbf7b2de124c06f2c30b998541fda1e039 payload
+        TestOneInput(base64.b64decode("AEAvZG9tYWluc19rZXlzX2FjdGl2YXRlBgAAAAAAAAA="))
+
+    def test_evil_server_timeout_payload_completes_fast(self) -> None:
+        import time
+
+        from tests.fuzz.fuzz_evil_server import TestOneInput
+
+        payload = base64.b64decode(
+            "/2g0dHR0ZmVnYW1wbGUJLm9yZyAgKjY6dGZlZ2FtcGxlCS6kLiEl77+9f10hZyAgIMPDw8PDw8PDw8LDw8PDw8PDb3JnOg==",  # pragma: allowlist secret
+        )
+        t0 = time.perf_counter()
+        TestOneInput(payload)
+        assert time.perf_counter() - t0 < 1.0
+
+
 if __name__ == "__main__":
     unittest.main()
