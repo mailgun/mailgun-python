@@ -46,16 +46,18 @@ def _ensure_coverage_json(coverage_json_path: Path, repo_root: Path) -> None:
             "Run pytest with --cov=mailgun --cov-report=json first."
         )
         raise FileNotFoundError(msg)
-    if has_parallel_cov and not dot_cov.is_file():
+    if has_parallel_cov:
         subprocess.run(
             [sys.executable, "-m", "coverage", "combine"],
             cwd=repo_root,
             check=True,
+            timeout=120,
         )
     subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-m", "coverage", "json", "-o", str(coverage_json_path)],
         cwd=repo_root,
         check=True,
+        timeout=120,
     )
 
 

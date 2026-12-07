@@ -98,6 +98,7 @@ def run_mutmut_gate(
             capture_output=True,
             text=True,
             check=False,
+            timeout=600,
         )
         results_proc = subprocess.run(
             [sys.executable, "-m", "mutmut", "results", "--all", "true"],
@@ -105,6 +106,7 @@ def run_mutmut_gate(
             capture_output=True,
             text=True,
             check=False,
+            timeout=60,
         )
         counts = parse_mutmut_results(results_proc.stdout)
         kill_rate = compute_kill_rate(counts)

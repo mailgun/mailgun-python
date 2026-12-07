@@ -117,12 +117,27 @@ jobs:
             "mailgun/testing.py" \
             "mailgun/types.py" \
             "mailgun/webhooks.py" \
+            "mailgun/ext/__init__.py" \
+            "mailgun/ext/pydantic/__init__.py" \
             "mailgun/ext/pydantic/models.py" \
+            "mailgun/handlers/__init__.py" \
+            "mailgun/handlers/bounce_classification_handler.py" \
             "mailgun/handlers/default_handler.py" \
             "mailgun/handlers/domains_handler.py" \
+            "mailgun/handlers/email_validation_handler.py" \
             "mailgun/handlers/error_handler.py" \
             "mailgun/handlers/inbox_placement_handler.py" \
-            "mailgun/handlers/templates_handler.py"
+            "mailgun/handlers/ip_pools_handler.py" \
+            "mailgun/handlers/ips_handler.py" \
+            "mailgun/handlers/keys_handler.py" \
+            "mailgun/handlers/mailinglists_handler.py" \
+            "mailgun/handlers/messages_handler.py" \
+            "mailgun/handlers/metrics_handler.py" \
+            "mailgun/handlers/routes_handler.py" \
+            "mailgun/handlers/suppressions_handler.py" \
+            "mailgun/handlers/tags_handler.py" \
+            "mailgun/handlers/templates_handler.py" \
+            "mailgun/handlers/users_handler.py"
           do
             echo "$wheel_listing" | grep -Fxq "$required_file" || {
               echo "Missing expected file in wheel: $required_file" >&2

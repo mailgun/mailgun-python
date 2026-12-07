@@ -12,11 +12,6 @@ import mailgun
 from mailgun.filters import RedactingFilter
 
 
-class _BadStr:
-    def __str__(self) -> str:
-        raise RuntimeError("cannot stringify")
-
-
 class _BadDict(dict[str, Any]):  # ruff: ignore[subclass-builtin]
     def items(self) -> Any:
         raise RuntimeError("items failed")
@@ -24,19 +19,19 @@ class _BadDict(dict[str, Any]):  # ruff: ignore[subclass-builtin]
 
 class _BadList(list[Any]):  # ruff: ignore[subclass-builtin]
     def __iter__(self) -> Any:
-        raise RuntimeError("list iter failed")
+        raise TypeError("list iter failed")
 
 
 class _BadSet(set[Any]):
     def __iter__(self) -> Any:
-        raise RuntimeError("set iter failed")
+        raise TypeError("set iter failed")
 
 
 class _BadTuple(tuple[Any, ...]):
     __slots__ = ()
 
     def __iter__(self) -> Any:
-        raise RuntimeError("tuple iter failed")
+        raise TypeError("tuple iter failed")
 
 
 class _StrictNamedTuple(NamedTuple):
@@ -145,11 +140,11 @@ class TestRedactingFilterEdgeBranches:
         assert rf.filter(record_none) is True
         assert record_none.msg is None
 
-        # Trigger exception inside filter() via non-iterable extra/args manipulation
+        # Trigger AttributeError inside filter() via record.args access
         class _ExplodingRecord(logging.LogRecord):
             def __getattribute__(self, name: str) -> Any:
                 if name == "args":
-                    raise RuntimeError("args boom")
+                    raise AttributeError("args boom")
                 return super().__getattribute__(name)
 
         bad_record = _ExplodingRecord("test", logging.INFO, "test.py", 1, "hello", (), None)

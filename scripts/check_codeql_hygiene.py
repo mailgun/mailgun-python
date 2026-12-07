@@ -52,6 +52,9 @@ def _iter_python_files(root: Path, dirs: tuple[str, ...]) -> list[Path]:
     files: list[Path] = []
     for rel in dirs:
         target = root / rel
+        if target.is_file() and target.suffix == ".py":
+            files.append(target)
+            continue
         if not target.is_dir():
             continue
         files.extend(
@@ -246,25 +249,92 @@ def _check_asserts_side_effect(
     return findings
 
 
+_COMMON_BAD_EXCS: Final[frozenset[str]] = frozenset(
+    {"RuntimeError", "AttributeError", "LookupError", "KeyError", "IndexError"},
+)
+_SPECIAL_METHOD_GROUPS: Final[tuple[tuple[tuple[str, ...], frozenset[str], str], ...]] = (
+    (
+        ("__getattribute__", "__getattr__", "__setattr__", "__delattr__"),
+        frozenset({"RuntimeError", "LookupError", "KeyError", "IndexError"}),
+        "AttributeError/TypeError",
+    ),
+    (
+        ("__getitem__", "__setitem__", "__delitem__"),
+        frozenset({"RuntimeError", "AttributeError"}),
+        "KeyError/IndexError/TypeError",
+    ),
+    (("__iter__", "__aiter__"), _COMMON_BAD_EXCS, "TypeError/NotImplementedError"),
+    (("__next__",), _COMMON_BAD_EXCS, "StopIteration/TypeError"),
+    (("__anext__",), _COMMON_BAD_EXCS, "StopAsyncIteration/TypeError"),
+    (
+        (
+            "__len__",
+            "__bool__",
+            "__hash__",
+            "__contains__",
+            "__int__",
+            "__float__",
+            "__complex__",
+            "__index__",
+        ),
+        _COMMON_BAD_EXCS,
+        "TypeError/ValueError/OverflowError",
+    ),
+)
+_SPECIAL_METHOD_DISALLOWED_EXCS: Final[dict[str, tuple[frozenset[str], str]]] = {
+    name: (disallowed, expected)
+    for names, disallowed, expected in _SPECIAL_METHOD_GROUPS
+    for name in names
+}
+
+
+def _iter_direct_raises_in_func(
+    func_node: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> list[ast.Raise]:
+    raises: list[ast.Raise] = []
+    stack: list[ast.AST] = list(func_node.body)
+    while stack:
+        current = stack.pop()
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(current, ast.Raise):
+            raises.append(current)
+        stack.extend(ast.iter_child_nodes(current))
+    return raises
+
+
+def _raised_exception_name(raise_node: ast.Raise) -> str | None:
+    target = raise_node.exc.func if isinstance(raise_node.exc, ast.Call) else raise_node.exc
+    if isinstance(target, ast.Name):
+        return target.id
+    if isinstance(target, ast.Attribute):
+        return target.attr
+    return None
+
+
 def _check_special_method_raise(
     tree: ast.AST,
     rel_path: str,
 ) -> list[HygieneFinding]:
     findings: list[HygieneFinding] = []
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "__getitem__":
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Raise) and isinstance(sub.exc, ast.Call):
-                    func = sub.exc.func
-                    if isinstance(func, ast.Name) and func.id == "RuntimeError":
-                        findings.append(
-                            HygieneFinding(
-                                rule="py/unexpected-raise-in-special-method",
-                                path=rel_path,
-                                line=sub.lineno,
-                                message="__getitem__ raises RuntimeError instead of KeyError/IndexError",
-                            ),
-                        )
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        rule_spec = _SPECIAL_METHOD_DISALLOWED_EXCS.get(node.name)
+        if rule_spec is None:
+            continue
+        disallowed, expected = rule_spec
+        for raise_node in _iter_direct_raises_in_func(node):
+            exc_name = _raised_exception_name(raise_node)
+            if exc_name in disallowed:
+                findings.append(
+                    HygieneFinding(
+                        rule="py/unexpected-raise-in-special-method",
+                        path=rel_path,
+                        line=raise_node.lineno,
+                        message=f"{node.name} raises {exc_name} instead of {expected}",
+                    ),
+                )
     return findings
 
 

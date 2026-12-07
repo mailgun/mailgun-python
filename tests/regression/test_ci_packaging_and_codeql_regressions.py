@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scripts.check_codeql_hygiene import scan_repository
+
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -30,15 +32,40 @@ class TestCIPackagingAndCodeQLRegressions:
             ],
             capture_output=True,
             text=True,
+            timeout=30,
             check=False,
         )
         assert res.returncode == 0, f"CodeQL hygiene failed:\n{res.stdout}\n{res.stderr}"
+
+    def test_codeql_hygiene_catches_special_method_raises_and_file_args(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        bad_file = tmp_path / "bad_dunder.py"
+        bad_file.write_text(
+            "import builtins\n"
+            "class Bad:\n"
+            "    def __getattribute__(self, name: str) -> object:\n"
+            "        raise RuntimeError('boom')\n"
+            "    def __getattr__(self, name: str) -> object:\n"
+            "        raise builtins.RuntimeError('attr boom')\n"
+            "    def __iter__(self) -> object:\n"
+            "        raise RuntimeError('iter boom')\n",
+            encoding="utf-8",
+        )
+        findings = scan_repository(root=tmp_path, dirs=(bad_file.name,))
+        messages = [f.message for f in findings]
+        assert any(f.rule == "py/unexpected-raise-in-special-method" for f in findings)
+        assert any("__getattribute__ raises RuntimeError" in msg for msg in messages)
+        assert any("__getattr__ raises RuntimeError" in msg for msg in messages)
+        assert any("__iter__ raises RuntimeError" in msg for msg in messages)
 
     def test_stub_completeness_check_passes(self) -> None:
         res = subprocess.run(
             [sys.executable, str(ROOT_DIR / "scripts" / "check_stubs.py"), "--check"],
             capture_output=True,
             text=True,
+            timeout=30,
             check=False,
         )
         assert res.returncode == 0, f"Stub check failed:\n{res.stdout}\n{res.stderr}"

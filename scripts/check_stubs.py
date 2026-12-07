@@ -12,6 +12,11 @@ import importlib.util
 import sys
 from operator import itemgetter
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -83,21 +88,22 @@ def _format_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     return f"{prefix} {node.name}({', '.join(parts)}){ret}: ..."
 
 
+def _iter_module_assignments(
+    tree: ast.Module,
+) -> Iterator[tuple[list[ast.expr], ast.expr | None]]:
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            yield node.targets, node.value
+        elif isinstance(node, ast.AnnAssign):
+            yield [node.target], node.value
+
+
 def _extract_route_names(routes_source: str) -> list[str]:
     tree = ast.parse(routes_source)
     found_dicts: set[str] = set()
     names: set[str] = set()
 
-    for node in tree.body:
-        targets: list[ast.expr] = []
-        value: ast.expr | None = None
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-            value = node.value
-        elif isinstance(node, ast.AnnAssign):
-            targets = [node.target]
-            value = node.value
-
+    for targets, value in _iter_module_assignments(tree):
         matched = [t.id for t in targets if isinstance(t, ast.Name) and t.id in _ROUTE_DICT_NAMES]
         if matched and isinstance(value, ast.Dict):
             found_dicts.update(matched)
@@ -128,15 +134,7 @@ def _is_overload_decorator(dec: ast.expr) -> bool:
 
 
 def _extract_all_exports(tree: ast.Module) -> list[str]:
-    for node in tree.body:
-        targets: list[ast.expr] = []
-        value: ast.expr | None = None
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-            value = node.value
-        elif isinstance(node, ast.AnnAssign):
-            targets = [node.target]
-            value = node.value
+    for targets, value in _iter_module_assignments(tree):
         if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets) and isinstance(
             value, (ast.List, ast.Tuple)
         ):

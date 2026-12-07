@@ -583,17 +583,22 @@ def _build_route_index() -> dict[tuple[str, str], list[str]]:
     return index
 
 
+_DOMAIN_SUB_ALIAS_MAP: dict[str, str] = {
+    "messages_mime": "mimemessage",
+    "tag": "tags",
+    "aggregates": "stats",
+}
+
+
+def _normalize_domain_sub_route(sub: str) -> str:
+    norm = sub.replace(".", "_").replace("-", "_")
+    return _DOMAIN_SUB_ALIAS_MAP.get(norm, norm)
+
+
 def _is_domain_scoped_covered(segs: list[str], cfg: Config) -> bool:
     if len(segs) < _SEG_MIN_DOMAIN_SCOPED:
         return False
-    sub = segs[2]
-    norm = sub.replace(".", "_").replace("-", "_")
-    if norm == "messages_mime":
-        norm = "mimemessage"
-    elif norm == "tag":
-        norm = "tags"
-    elif norm == "aggregates":
-        norm = "stats"
+    norm = _normalize_domain_sub_route(segs[2])
     try:
         _ = cfg[norm]
     except KeyError:
@@ -673,9 +678,7 @@ def _resolve_manifest_route_key(
     ver, res = segs[0], segs[1]
     if res.startswith("{"):
         sub = segs[2] if len(segs) >= _SEG_MIN_DOMAIN_SCOPED else res
-        norm = sub.replace(".", "_").replace("-", "_")
-        alias_map = {"messages_mime": "mimemessage", "tag": "tags", "aggregates": "stats"}
-        return alias_map.get(norm, norm)
+        return _normalize_domain_sub_route(sub)
     if (ver, res) in route_index:
         static_segs = [
             s.replace("-", "_").replace(".", "_") for s in segs[1:] if not s.startswith("{")

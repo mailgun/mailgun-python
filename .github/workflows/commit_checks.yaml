@@ -108,7 +108,7 @@ jobs:
         run: |
           pip uninstall -y httpx2 orjson
           python -c "import mailgun, mailgun.client as c; assert mailgun.Client(auth=('api', 'key-test')) is not None and c.httpx2 is None"
-          pytest -v tests/unit/test_client.py tests/unit/test_lazy_imports.py tests/test_boot.py
+          pytest -v -m "not network" tests/unit/ tests/regression/ tests/test_boot.py
 
   arm64-native:
     name: Native ARM64 (${{ matrix.os }}, py${{ matrix.python-version }})

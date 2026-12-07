@@ -68,11 +68,11 @@ optional-dependencies.pydantic = [
 ]
 
 optional-dependencies.fastapi = [
-  "fastapi>=0.100.0", "pydantic>=2.0.0"
+  "fastapi>=0.100.0", "pydantic >=2.13.4"
 ]
 
 optional-dependencies.build = [
-    "python-build",
+    "build>=1.2.0",
     "twine",
     "conda-build",
 ]
@@ -247,6 +247,7 @@ preview = true
 # Test suite relaxations
 "tests/**" = [
     "shared-clock-mock",
+    "access-annotations-from-class-dict",
     # Core test assertions & naming
     "assert",
     "magic-value-comparison",
