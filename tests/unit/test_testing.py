@@ -145,3 +145,38 @@ def test_ping_context_manager_and_private_attr_guard() -> None:
 
         with pytest.raises(AttributeError, match="has no attribute '_secret'"):
             _ = client._secret
+
+
+def test_dropin_client_kwargs_config_and_response_properties() -> None:
+    client = MockMailgunClient(
+        auth=("api", "key-test"),
+        api_url="https://api.eu.mailgun.net",
+        timeout=15.0,
+        dry_run=True,
+        retry_policy=None,
+        ssl_context=None,
+        client_kwargs={"http2": True},
+        trust_env=True,
+        user_agent="custom-agent/1.0",
+        warn_unclosed=False,
+    )
+    assert client.api_url == "https://api.eu.mailgun.net"
+    assert client.timeout == 15.0
+    assert client.dry_run is True
+    assert client.client_kwargs == {"http2": True}
+    assert client.config.api_url == "https://api.eu.mailgun.net"
+    assert client.config.dry_run is True
+
+    ok_resp = MockResponse(status_code=201, _payload={"id": "x"})
+    assert ok_resp.ok is True
+    assert ok_resp.is_success is True
+    assert ok_resp.content == b'{"id":"x"}'
+
+    redirect_resp = MockResponse(status_code=302, text="Found")
+    assert redirect_resp.ok is True
+    assert redirect_resp.is_success is False
+    assert redirect_resp.content == b"Found"
+
+    err_resp = MockResponse(status_code=500)
+    assert err_resp.ok is False
+    assert err_resp.is_success is False

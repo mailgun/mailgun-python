@@ -166,3 +166,75 @@ class TestRedactingFilterEdgeBranches:
         assert "tok_secret123" not in str(rec.msg)
         assert "dXNlcjpwYXNz" not in str(rec.msg)
         assert "secret123456" not in str(rec.exc_text)
+
+    def test_filter_redacts_full_jwt_hex_key_and_avoids_reentrant_logging(self) -> None:
+        rf = RedactingFilter()
+        jwt = (
+            "eyJhbGciOiJIUzI1NiJ9."
+            "eyJzdWIiOiIxMjM0NTY3ODkwIn0."
+            "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"  # pragma: allowlist secret
+        )
+        hex_key = f"{'a1b2c3d4' * 4}-12345678-9abcdef0"
+        sample_uuid = "12345678-1234-5678-1234-567812345678"
+        rec = logging.LogRecord(
+            name="test",
+            level=logging.INFO,
+            pathname="test.py",
+            lineno=1,
+            msg=f"Authorization: Bearer {jwt}. Key={hex_key} id={sample_uuid}",
+            args=(),
+            exc_info=None,
+        )
+        assert rf.filter(rec) is True
+        assert rec.msg == f"Authorization: Bearer [REDACTED_JWT]. Key=[REDACTED] id={sample_uuid}"
+
+        class _ExplodingModel:
+            def model_dump(self) -> dict[str, Any]:
+                raise RuntimeError("dump failed")
+
+        captured: list[logging.LogRecord] = []
+
+        class _CaptureHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                captured.append(record)
+
+        filters_logger = logging.getLogger("mailgun.filters")
+        prev_level = filters_logger.level
+        handler = _CaptureHandler()
+        filters_logger.setLevel(logging.DEBUG)
+        filters_logger.addHandler(handler)
+        try:
+            assert rf._redact_object(_ExplodingModel(), 0) == {}
+            assert captured == []
+        finally:
+            filters_logger.removeHandler(handler)
+            filters_logger.setLevel(prev_level)
+
+    def test_redacts_url_userinfo_dict_keys_and_exc_info(self) -> None:
+        rf = RedactingFilter()
+        url_with_secret = (
+            "https://api:supersecretpass@api.mailgun.net/v3"  # pragma: allowlist secret
+        )
+        assert rf._redact_str(url_with_secret) == "https://api:[REDACTED]@api.mailgun.net/v3"
+        redacted_dict = rf._deep_redact({"key-secretkey123": "val"}, 0)  # pragma: allowlist secret
+        assert redacted_dict == {"key-[REDACTED]": "val"}
+
+        try:
+            raise ValueError("boom key-excsecret123")  # pragma: allowlist secret
+        except ValueError:
+            import sys
+
+            exc_info = sys.exc_info()
+            record = logging.LogRecord(
+                name="mailgun.client",
+                level=logging.ERROR,
+                pathname=__file__,
+                lineno=1,
+                msg="failed",
+                args=(),
+                exc_info=exc_info,
+            )
+            assert rf.filter(record) is True
+            formatted = logging.Formatter().format(record)
+            assert "excsecret123" not in formatted
+            assert "key-[REDACTED]" in formatted

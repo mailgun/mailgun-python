@@ -105,6 +105,10 @@ def test_parse_webhook_event_envelope_and_flat() -> None:
     parsed_flat = parse_webhook_event(json.dumps(flat), key)
     assert parsed_flat == flat
 
+    raw_bytes = json.dumps(flat).encode("utf-8")
+    assert verify_webhook_payload(bytearray(raw_bytes), key) is True
+    assert parse_webhook_event(memoryview(raw_bytes), key) == flat
+
 
 def test_parse_webhook_event_raises_on_invalid_or_missing_event_data() -> None:
     key = "webhook-key"
@@ -135,3 +139,16 @@ def test_parse_webhook_event_raises_on_invalid_or_missing_event_data() -> None:
             {"signature": {"timestamp": now, "token": token, "signature": sig}},
             key,
         )
+
+
+def test_parse_webhook_event_rejects_oversized_and_nan_payloads() -> None:
+    key = "webhook-key"
+    oversized = b"{" + b" " * (5 * 1024 * 1024 + 16) + b"}"
+    with pytest.raises(WebhookVerificationError, match="maximum allowed size"):
+        parse_webhook_event(oversized, key)
+
+    with pytest.raises(WebhookVerificationError, match="not valid JSON"):
+        parse_webhook_event('{"score": NaN}', key)
+
+    with pytest.raises(WebhookVerificationError, match="not valid JSON"):
+        parse_webhook_event('{"score": Infinity}', key)

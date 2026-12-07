@@ -7,6 +7,8 @@ from collections.abc import Generator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 
+from mailgun._json import dumps as json_dumps
+from mailgun.config import Config
 from mailgun.handlers.error_handler import ApiError
 
 
@@ -19,6 +21,16 @@ if TYPE_CHECKING:
 __all__ = ["MockEndpoint", "MockMailgunClient", "MockResponse"]
 
 _HTTP_ERROR_THRESHOLD: Final[int] = 400
+_HTTP_SUCCESS_MIN: Final[int] = 200
+_HTTP_SUCCESS_MAX: Final[int] = 300
+
+
+def _default_mock_payload(message: str = "Queued. Thank you.") -> dict[str, Any]:
+    return {
+        "id": "<mock-mailgun-id>",
+        "message": message,
+        "items": [],
+    }
 
 
 class _ResolvedAwaitable:
@@ -41,13 +53,7 @@ class MockResponse:
     """In-memory response object mimicking ``requests.Response`` and ``httpx2.Response``."""
 
     status_code: int = 200
-    _payload: dict[str, Any] = field(
-        default_factory=lambda: {
-            "id": "<mock-mailgun-id>",
-            "message": "Queued. Thank you.",
-            "items": [],
-        },
-    )
+    _payload: dict[str, Any] = field(default_factory=_default_mock_payload)
     headers: dict[str, str] = field(
         default_factory=lambda: {"Content-Type": "application/json"},
     )
@@ -71,6 +77,23 @@ class MockResponse:
         if self.status_code >= _HTTP_ERROR_THRESHOLD:
             msg = f"Mock HTTP {self.status_code} error for {self.url}"
             raise ApiError(msg)
+
+    @property
+    def ok(self) -> bool:
+        """Whether ``status_code < 400`` (``requests.Response.ok`` parity)."""
+        return self.status_code < _HTTP_ERROR_THRESHOLD
+
+    @property
+    def is_success(self) -> bool:
+        """Whether ``200 <= status_code < 300`` (``httpx2.Response.is_success`` parity)."""
+        return _HTTP_SUCCESS_MIN <= self.status_code < _HTTP_SUCCESS_MAX
+
+    @property
+    def content(self) -> bytes:
+        """Raw UTF-8 response bytes mimicking ``Response.content``."""
+        if self.text:
+            return self.text.encode("utf-8")
+        return json_dumps(self._payload).encode("utf-8")
 
     def __await__(self) -> Generator[Any, None, Self]:
         """Allow ``MockResponse`` instances to be ``await``ed transparently in async tests.
@@ -156,11 +179,9 @@ class MockEndpoint:
         status = self.client.default_status
         return MockResponse(
             status_code=status,
-            _payload={
-                "id": "<mock-mailgun-id>",
-                "message": "Queued. Thank you." if status < _HTTP_ERROR_THRESHOLD else "Mock error",
-                "items": [],
-            },
+            _payload=_default_mock_payload(
+                "Queued. Thank you." if status < _HTTP_ERROR_THRESHOLD else "Mock error"
+            ),
             url=f"https://api.mailgun.net/v3/{self.name}",
         )
 
@@ -328,9 +349,25 @@ class MockMailgunClient:
     queued_responses: list[MockResponse] = field(default_factory=list)
     route_responses: dict[str | tuple[str, str], MockResponse] = field(default_factory=dict)
     auth: tuple[str, str] | None = field(default=None, kw_only=True)
+    api_url: str | None = field(default=None, kw_only=True)
+    timeout: TimeoutType = field(default=None, kw_only=True)
+    dry_run: bool = field(default=False, kw_only=True)
+    retry_policy: Any | None = field(default=None, kw_only=True)
+    ssl_context: Any | None = field(default=None, kw_only=True)
+    client_kwargs: dict[str, Any] | None = field(default=None, kw_only=True)
     trust_env: bool = field(default=False, kw_only=True)
     user_agent: str | None = field(default=None, kw_only=True)
     warn_unclosed: bool = field(default=True, kw_only=True)
+    config: Config = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """Populate a real ``Config`` instance matching ``Client.config``."""
+        self.config = Config(
+            api_url=self.api_url,
+            dry_run=self.dry_run,
+            retry_policy=self.retry_policy,
+            user_agent=self.user_agent,
+        )
 
     def enqueue_response(
         self,
@@ -347,22 +384,18 @@ class MockMailgunClient:
         Returns:
             MockResponse: The queued mock response instance.
         """
-        queued = response or MockResponse(
-            status_code=status_code,
-            _payload=(
-                dict(payload)
-                if payload is not None
-                else {
-                    "id": "<mock-mailgun-id>",
-                    "message": "Queued. Thank you.",
-                    "items": [],
-                }
-            ),
-            headers=(
-                dict(headers) if headers is not None else {"Content-Type": "application/json"}
-            ),
-            url=url,
-            text=text,
+        queued = (
+            response
+            if response is not None
+            else MockResponse(
+                status_code=status_code,
+                _payload=dict(payload) if payload is not None else _default_mock_payload(),
+                headers=(
+                    dict(headers) if headers is not None else {"Content-Type": "application/json"}
+                ),
+                url=url,
+                text=text,
+            )
         )
         self.queued_responses.append(queued)
         return queued
@@ -389,6 +422,23 @@ class MockMailgunClient:
         """
         _ = timeout
         return _MockPingResult(ok=self.default_status < _HTTP_ERROR_THRESHOLD)
+
+    def __repr__(self) -> str:
+        """OWASP Secrets Management: Redact credentials from mock client representation.
+
+        Returns:
+            A redacted string representation of the MockMailgunClient.
+        """
+        return (
+            f"<{self.__class__.__name__} api_url={self.config.api_url!r} "
+            f"sent={len(self.sent_requests)}>"
+        )
+
+    def reset(self) -> None:
+        """Clear recorded requests, queued responses, and route overrides."""
+        self.sent_requests.clear()
+        self.queued_responses.clear()
+        self.route_responses.clear()
 
     def close(self) -> None:
         """Close the mock client cleanly (no-op)."""

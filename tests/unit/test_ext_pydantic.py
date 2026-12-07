@@ -41,7 +41,7 @@ class TestPydanticMessageSchema:
         """CWE-20: Ensure missing required routing fields fail fast before network I/O."""
         with pytest.raises(ValidationError) as exc_info:
             # Missing the required 'to' field
-            SendMessageSchema(from_="admin@example.com", subject="No Recipient")
+            SendMessageSchema(from_="admin@example.com", subject="No Recipient")  # type: ignore[call-arg]
 
         assert "to" in str(exc_info.value)
         assert "Field required" in str(exc_info.value)
@@ -109,3 +109,29 @@ class TestPydanticMessageSchema:
             SendMessageSchema(to="Display\x00Name <a@b.com>", from_="a@b.com", text="hi")
         with pytest.raises(ValueError, match="CWE-113"):
             SendMessageSchema(to="a@b.com", from_="a@b.com", subject="Hi\x07", text="hi")
+
+    def test_schema_accepts_both_field_names_and_wire_aliases(self) -> None:
+        from_dict = SendMessageSchema.model_validate(
+            {
+                "to": "user@example.com",
+                "from": "sender@example.com",
+                "amp-html": "<html><body>amp</body></html>",
+            }
+        )
+        assert from_dict.from_ == "sender@example.com"
+        assert from_dict.amp_html == "<html><body>amp</body></html>"
+        dumped = from_dict.model_dump(by_alias=True, exclude_none=True)
+        assert dumped["from"] == "sender@example.com"
+        assert dumped["amp-html"] == "<html><body>amp</body></html>"
+
+        from_kwargs = SendMessageSchema(
+            to="user@example.com",
+            from_="sender@example.com",
+            amp_html="<html><body>amp</body></html>",
+        )
+        assert from_kwargs.to_mailgun_payload()["amp-html"] == "<html><body>amp</body></html>"
+
+    def test_pydantic_package_reexports_send_message_schema(self) -> None:
+        from mailgun.ext.pydantic import SendMessageSchema as ExportedSchema
+
+        assert ExportedSchema is SendMessageSchema

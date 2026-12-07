@@ -150,6 +150,23 @@ class TestNSAPQCTLSAndCertVerify:
             adapter.cert_verify(conn, "https://api.mailgun.net", True, str(cert_file))
             mock_load_cert.assert_called_once_with(certfile=str(cert_file))
 
+            # CA bundle without client cert reuses cached SSLContext; with cert isolates it
+            adapter.cert_verify(conn, "https://api.mailgun.net", ca_file, None)
+            ctx_first = conn.ssl_context
+            adapter.cert_verify(conn, "https://api.mailgun.net", ca_file, None)
+            assert conn.ssl_context is ctx_first
+
+            adapter.cert_verify(conn, "https://api.mailgun.net", ca_file, str(cert_file))
+            assert conn.ssl_context is not ctx_first
+
+            # Custom adapter ssl_context with verify=True preserves custom ctx & clears ca_certs
+            custom_ctx = ssl.create_default_context()
+            custom_adapter = SecureHTTPAdapter(ssl_context=custom_ctx)
+            custom_adapter.cert_verify(conn, "https://api.mailgun.net", True, None)
+            assert conn.ssl_context is custom_ctx
+            assert conn.ca_certs is None
+            assert conn.ca_cert_dir is None
+
 
 class TestSecurityGuardValidationBranches:
     """Tests covering remaining branches in SecurityGuard and helpers."""
@@ -336,3 +353,60 @@ class TestSpamGuardAndIdempotencyBranches:
         assert fp.startswith("attachment_")
         fp_stream = IdempotencyGuard._fingerprint_file_item(io.BytesIO(b"hello"))
         assert fp_stream.startswith("attachment_")
+
+
+def test_round5_security_hardening_guards() -> None:
+    """Verify webhook bounds, case-insensitive idempotency header, and SSLContext validation."""
+    import math
+    import ssl
+
+    with pytest.raises(ValueError, match="finite"):
+        SecurityGuard.verify_webhook(
+            "secret-key",
+            "tok",
+            "1700000000",
+            "sig",
+            max_age_seconds=float("inf"),  # type: ignore[arg-type]
+        )
+    with pytest.raises(TypeError, match="finite int or float"):
+        SecurityGuard.verify_webhook(
+            "secret-key",
+            "tok",
+            "1700000000",
+            "sig",
+            max_age_seconds="900",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="negative"):
+        SecurityGuard.verify_webhook(
+            "secret-key",
+            "tok",
+            "-1",
+            "sig",
+            max_age_seconds=0,
+        )
+    assert math.isfinite(900)
+
+    k1 = IdempotencyGuard.generate_key(
+        "example.com",
+        {"from": "a@b.com", "to": "c@d.com", "h:x-idempotency-key": "abc"},
+    )
+    k2 = IdempotencyGuard.generate_key(
+        "example.com",
+        {"from": "a@b.com", "to": "c@d.com", "h:X-Idempotency-Key": "xyz"},
+    )
+    assert k1 == k2
+
+    insecure_no_verify = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    insecure_no_verify.check_hostname = False
+    insecure_no_verify.verify_mode = ssl.CERT_NONE
+    with pytest.raises(ValueError, match="CERT_REQUIRED"):
+        SecureHTTPAdapter(ssl_context=insecure_no_verify)
+
+    insecure_no_host = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    insecure_no_host.check_hostname = False
+    with pytest.raises(ValueError, match="check_hostname=True"):
+        SecureHTTPAdapter(ssl_context=insecure_no_host)
+
+    custom_ca_ctx = ssl.create_default_context()
+    adapter = SecureHTTPAdapter(ssl_context=custom_ca_ctx)
+    assert adapter._ssl_context is custom_ca_ctx

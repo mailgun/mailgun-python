@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import Any, NotRequired, TypedDict
+from typing import Any, Final, NoReturn, NotRequired, TypedDict
 
 from mailgun.handlers.error_handler import ApiError
 from mailgun.security import SecurityGuard
@@ -41,22 +41,39 @@ WebhookPayload = TypedDict(
 )
 
 
-def _decode_payload_mapping(payload: Mapping[str, Any] | bytes | str) -> Mapping[str, Any]:
+MAX_WEBHOOK_PAYLOAD_BYTES: Final[int] = 5 * 1024 * 1024
+
+
+def _reject_json_constant(value: str) -> NoReturn:
+    msg = f"Invalid JSON constant in webhook payload: {value}"
+    raise ValueError(msg)
+
+
+def _decode_payload_mapping(
+    payload: Mapping[str, Any] | bytes | bytearray | memoryview | str,
+) -> Mapping[str, Any]:
     if isinstance(payload, Mapping):
         return payload
 
-    if isinstance(payload, bytes):
+    if isinstance(payload, (bytes, bytearray, memoryview)):
+        raw_bytes = bytes(payload)
+        if len(raw_bytes) > MAX_WEBHOOK_PAYLOAD_BYTES:
+            msg = "Webhook payload exceeds maximum allowed size."
+            raise WebhookVerificationError(msg)
         try:
-            raw_text = payload.decode("utf-8")
+            raw_text = raw_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
             msg = "Webhook payload is not valid UTF-8."
             raise WebhookVerificationError(msg) from exc
     else:
+        if len(payload.encode("utf-8")) > MAX_WEBHOOK_PAYLOAD_BYTES:
+            msg = "Webhook payload exceeds maximum allowed size."
+            raise WebhookVerificationError(msg)
         raw_text = payload
 
     try:
-        decoded = json.loads(raw_text)
-    except (json.JSONDecodeError, TypeError) as exc:
+        decoded = json.loads(raw_text, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, TypeError, ValueError, RecursionError) as exc:
         msg = "Webhook payload is not valid JSON."
         raise WebhookVerificationError(msg) from exc
 
@@ -71,16 +88,11 @@ def _extract_signature_parts(
     data: Mapping[str, Any],
 ) -> tuple[str, str | int, str, bool]:
     sig_obj = data.get("signature")
-    if isinstance(sig_obj, Mapping):
-        token = sig_obj.get("token")
-        timestamp = sig_obj.get("timestamp")
-        signature = sig_obj.get("signature")
-        is_envelope = True
-    else:
-        token = data.get("token")
-        timestamp = data.get("timestamp")
-        signature = data.get("signature")
-        is_envelope = False
+    is_envelope = isinstance(sig_obj, Mapping)
+    source = sig_obj if is_envelope else data
+    token = source.get("token")
+    timestamp = source.get("timestamp")
+    signature = source.get("signature")
 
     if (
         not isinstance(token, str)
@@ -124,7 +136,7 @@ def verify_webhook_signature(
 
 
 def verify_webhook_payload(
-    payload: Mapping[str, Any] | bytes | str,
+    payload: Mapping[str, Any] | bytes | bytearray | memoryview | str,
     signing_key: str | bytes,
     *,
     max_age_seconds: int = 900,
@@ -154,7 +166,7 @@ def verify_webhook_payload(
 
 
 def parse_webhook_event(
-    payload: Mapping[str, Any] | bytes | str,
+    payload: Mapping[str, Any] | bytes | bytearray | memoryview | str,
     signing_key: str | bytes,
     *,
     max_age_seconds: int = 900,

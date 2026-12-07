@@ -124,6 +124,8 @@ class BaseClient:
         """
         self.auth = SecurityGuard.validate_auth(auth)
         self._auth_backup = self.auth
+        if ssl_context is not None:
+            SecurityGuard.validate_ssl_context(ssl_context)
         self._ssl_context: ssl.SSLContext | None = ssl_context
         self.config = Config(
             api_url=kwargs.get("api_url"),
@@ -462,11 +464,12 @@ class AsyncClient(BaseClient):
         )
         raw_client_kwargs = kwargs.get("client_kwargs")
         self._client_kwargs = dict(raw_client_kwargs) if raw_client_kwargs is not None else {}
-        if "verify" in self._client_kwargs and not isinstance(
-            self._client_kwargs["verify"],
-            ssl.SSLContext,
-        ):
-            SecurityGuard.resolve_tls_verify(self._client_kwargs["verify"])
+        if "verify" in self._client_kwargs:
+            verify_opt = self._client_kwargs["verify"]
+            if isinstance(verify_opt, ssl.SSLContext):
+                SecurityGuard.validate_ssl_context(verify_opt)
+            else:
+                SecurityGuard.resolve_tls_verify(verify_opt)
         self._httpx_client: _httpx2_mod.AsyncClient | None = None
 
     def __getattr__(self, name: str) -> Any:

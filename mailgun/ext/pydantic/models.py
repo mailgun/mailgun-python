@@ -3,11 +3,10 @@
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-# CWE-113: Strict detection of Carriage Return and Line Feed characters
-_CRLF_REGEX = re.compile(r"[\r\n]")
+# CWE-113: Strict detection of ASCII control characters (including CR/LF)
 _CTRL_CHAR_REGEX = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -75,7 +74,12 @@ class SendMessageSchema(BaseModel):
 
     # Required fields
     to: str | list[str] = Field(..., description="Email address(es) of the recipient(s)")
-    from_: str = Field(..., alias="from", description="Email address of the sender")
+    from_: str = Field(
+        ...,
+        validation_alias=AliasChoices("from", "from_"),
+        serialization_alias="from",
+        description="Email address of the sender",
+    )
 
     # Optional recipients
     cc: str | list[str] | None = Field(default=None)
@@ -85,7 +89,12 @@ class SendMessageSchema(BaseModel):
     subject: str | None = Field(default=None, max_length=998)
     text: str | None = Field(default=None, max_length=25_000_000)
     html: str | None = Field(default=None, max_length=25_000_000)
-    amp_html: str | None = Field(default=None, alias="amp-html", max_length=25_000_000)
+    amp_html: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("amp-html", "amp_html"),
+        serialization_alias="amp-html",
+        max_length=25_000_000,
+    )
     template: str | None = Field(default=None, max_length=255)
 
     # Container for dynamic Mailgun parameters
@@ -138,13 +147,15 @@ class SendMessageSchema(BaseModel):
                 )
                 raise ValueError(msg_empty)
 
-            if _CRLF_REGEX.search(key) or _CRLF_REGEX.search(str(val)):
-                msg_0 = f"Security Alert (CWE-113): CRLF injection detected in custom parameter: '{key}'"
-                raise ValueError(msg_0)
-
-            if _CTRL_CHAR_REGEX.search(key) or _CTRL_CHAR_REGEX.search(str(val)):
-                msg_1 = f"Security Alert (CWE-113): Control characters detected in custom parameter: '{key}'"
-                raise ValueError(msg_1)
+            match = _CTRL_CHAR_REGEX.search(key) or _CTRL_CHAR_REGEX.search(str(val))
+            if match is not None:
+                kind = (
+                    "CRLF injection detected"
+                    if match.group(0) in {"\r", "\n"}
+                    else "Control characters detected"
+                )
+                msg_err = f"Security Alert (CWE-113): {kind} in custom parameter: '{key}'"
+                raise ValueError(msg_err)
 
         return v
 

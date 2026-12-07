@@ -195,6 +195,8 @@ class SecureHTTPAdapter(HTTPAdapter):
         **kwargs: Any,
     ) -> None:
         """Initialize the adapter with an optional pre-configured SSLContext."""
+        if ssl_context is not None:
+            SecurityGuard.validate_ssl_context(ssl_context)
         self._ssl_context: ssl.SSLContext | None = ssl_context
         super().__init__(*args, **kwargs)
 
@@ -232,7 +234,15 @@ class SecureHTTPAdapter(HTTPAdapter):
         super_obj: Any = super()
         super_obj.cert_verify(conn, url, resolved_verify, cert)
 
-        if isinstance(resolved_verify, str) or cert is not None:
+        if self._ssl_context is not None and resolved_verify is True and cert is None:
+            conn.ssl_context = self._ssl_context
+            conn.ca_certs = None
+            conn.ca_cert_dir = None
+        elif isinstance(resolved_verify, str) and cert is None:
+            conn.ssl_context = SecurityGuard.create_tls_context(ca_bundle=resolved_verify)
+            conn.ca_certs = None
+            conn.ca_cert_dir = None
+        elif isinstance(resolved_verify, str) or cert is not None:
             isolated_ctx = _build_tls_context(
                 ca_bundle=resolved_verify if isinstance(resolved_verify, str) else None,
             )
@@ -267,7 +277,23 @@ class SecurityGuard:
     easy to extract into a dedicated security module in future releases.
     """
 
-    __slots__ = ()
+    @staticmethod
+    def validate_ssl_context(ssl_context: ssl.SSLContext) -> ssl.SSLContext:
+        """Reject insecure custom SSLContext configurations (CWE-295).
+
+        Args:
+            ssl_context: Custom ``ssl.SSLContext`` instance.
+
+        Returns:
+            The validated ``ssl.SSLContext`` instance.
+
+        Raises:
+            ValueError: If certificate verification or hostname checking is disabled.
+        """
+        if ssl_context.verify_mode == ssl.CERT_NONE or not ssl_context.check_hostname:
+            msg = "Security Alert: Custom ssl_context must enforce certificate verification (CERT_REQUIRED) and check_hostname=True."
+            raise ValueError(msg)
+        return ssl_context
 
     ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset({"https", "http"})
     ALLOWED_HTTP_METHODS: Final[frozenset[str]] = frozenset(
@@ -434,6 +460,26 @@ class SecurityGuard:
             raise KeyError(msg)
         return clean_key
 
+    @staticmethod
+    def _decode_and_normalize(raw: Any, passes: int = 3) -> str:
+        """Iteratively unquote URL-encoded input and apply NFKC Unicode normalization.
+
+        Returns:
+            Normalized string after bounded URL-decoding.
+
+        Raises:
+            ValueError: If excessive URL encoding (> ``passes`` layers) is detected.
+        """
+        decoded = str(raw)
+        for _ in range(passes):
+            new_decoded = unquote(decoded)
+            if new_decoded == decoded:
+                break
+            decoded = new_decoded
+        else:
+            raise ValueError("Security Alert (CWE-116): Excessive URL encoding detected.")
+        return unicodedata.normalize("NFKC", decoded)
+
     @classmethod
     def sanitize_domain(cls, domain: str | None) -> str | None:
         """Protect against Path Traversal and Encoding Bypasses in URL construction.
@@ -450,16 +496,7 @@ class SecurityGuard:
         if not domain:
             return None
 
-        decoded = str(domain)
-        for _ in range(3):
-            new_decoded = unquote(decoded)
-            if new_decoded == decoded:
-                break
-            decoded = new_decoded
-        else:
-            raise ValueError("Security Alert (CWE-116): Excessive URL encoding detected.")
-
-        decoded = unicodedata.normalize("NFKC", decoded)
+        decoded = cls._decode_and_normalize(domain)
 
         # Poka-yoke: Cut CRLF and slashes, normalize whitespaces
         safe_domain = cls.CRLF_SLASH_PATTERN.sub("", decoded).strip()
@@ -613,8 +650,7 @@ class SecurityGuard:
                 v_str = str(raw_value)
 
             # 1. Block CRLF and forbidden control characters (CWE-113 / RFC 9110)
-            has_crlf = any(c in k_str or c in v_str for c in ("\r", "\n"))
-            if has_crlf or _CONTROL_CHAR_RE.search(k_str) or _CONTROL_CHAR_RE.search(v_str):
+            if _CONTROL_CHAR_RE.search(k_str) or _CONTROL_CHAR_RE.search(v_str):
                 if "sys" in sys.modules:
                     sys.audit("mailgun.security.header_injection", k_str)
 
@@ -672,20 +708,8 @@ class SecurityGuard:
             msg = f"Security Alert: Invalid segment type {type(segment).__name__}."
             raise TypeError(msg)
 
-        raw_str = str(segment)
-
-        # CWE-116: Defeat Double-Encoding bypasses
-        decoded = raw_str
-        for _ in range(3):
-            new_decoded = unquote(decoded)
-            if new_decoded == decoded:
-                break
-            decoded = new_decoded
-        else:
-            raise ValueError("Security Alert (CWE-116): Excessive URL encoding detected.")
-
-        # CWE-128: Unicode Normalization
-        decoded = unicodedata.normalize("NFKC", decoded)
+        # CWE-116 & CWE-128: Defeat Double-Encoding bypasses and normalize Unicode
+        decoded = cls._decode_and_normalize(segment)
 
         # 1. CWE-20: Strict path validation
         if _PATH_CONTROL_CHAR_RE.search(decoded):
@@ -923,6 +947,15 @@ class SecurityGuard:
         if isinstance(timestamp, bool):
             raise TypeError("Security Alert: Webhook timestamp cannot be a boolean.")
 
+        if not isinstance(timestamp, (int, str)):
+            raise TypeError("Security Alert: Webhook timestamp must be a valid integer.")
+
+        if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, (int, float)):
+            raise TypeError("Security Alert: max_age_seconds must be a finite int or float.")
+
+        if not math.isfinite(max_age_seconds):
+            raise ValueError("Security Alert: max_age_seconds must be finite.")
+
         if isinstance(timestamp, str):
             stripped_ts = timestamp.strip()
             if (
@@ -938,6 +971,9 @@ class SecurityGuard:
             ts_math = int(timestamp)
         except (ValueError, TypeError) as e:
             raise TypeError("Security Alert: Webhook timestamp must be a valid integer.") from e
+
+        if ts_math < 0:
+            raise ValueError("Security Alert: Webhook timestamp cannot be negative.")
 
         # 3. TTL/Replay Attack Prevention (CWE-294)
         if max_age_seconds > 0:
@@ -1231,11 +1267,12 @@ class IdempotencyGuard:
             return hashlib.sha256(repr(file_obj).encode("utf-8")).hexdigest()
 
         file_hash = hashlib.sha256()
-        while chunk := file_obj.read(65536):
-            file_hash.update(chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8"))
-
-        with contextlib.suppress(OSError, ValueError):
-            file_obj.seek(current_pos)
+        try:
+            while chunk := file_obj.read(65536):
+                file_hash.update(chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8"))
+        finally:
+            with contextlib.suppress(OSError, ValueError):
+                file_obj.seek(current_pos)
         return file_hash.hexdigest()
 
     @classmethod
@@ -1291,7 +1328,7 @@ class IdempotencyGuard:
             "h_headers": {
                 k: v
                 for k, v in payload.items()
-                if str(k).startswith("h:") and k != "h:X-Idempotency-Key"
+                if str(k).startswith("h:") and str(k).lower() != "h:x-idempotency-key"
             },
         }
         if files:

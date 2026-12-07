@@ -1,20 +1,23 @@
+import contextlib
 import logging
 import re
 from typing import Any, Final
 
 
-_filter_logger = logging.getLogger(__name__)
-
-
 class RedactingFilter(logging.Filter):
     """Centralized Log Sanitization Filter (CWE-316, CWE-117).
 
-    Scrubs Mailgun private and public key patterns before emitting to logs.
+    Scrubs Mailgun private, public, 32-8-8 hex, Bearer/JWT, and Basic credential patterns.
     """
 
+    JWT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w\-+/=]{8,}")
     SECRET_PATTERN: Final[re.Pattern[str]] = re.compile(
-        r"(key-|pubkey-|Bearer\s+|Basic\s+)[\w\-+/=]+"
+        r"(key-|pubkey-|Bearer\s+|Basic\s+)[\w\-+/=]+(?:\.[\w\-+/=]+)*"
     )
+    HEX_KEY_PATTERN: Final[re.Pattern[str]] = re.compile(
+        r"\b[0-9a-fA-F]{32}-[0-9a-fA-F]{8}-[0-9a-fA-F]{8}\b"
+    )
+    URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(r"(https?://[^:/@\s]+:)([^@\s]+)(@)")
     MAX_REDACTION_DEPTH: Final[int] = 5
 
     # Standard LogRecord attributes to ignore for maximum performance
@@ -56,7 +59,10 @@ class RedactingFilter(logging.Filter):
             The sanitized string with matching secrets redacted.
         """
         try:
-            return self.SECRET_PATTERN.sub(r"\1[REDACTED]", str(data))
+            redacted = self.JWT_PATTERN.sub("[REDACTED_JWT]", str(data))
+            redacted = self.SECRET_PATTERN.sub(r"\1[REDACTED]", redacted)
+            redacted = self.URL_USERINFO_PATTERN.sub(r"\1[REDACTED]\3", redacted)
+            return self.HEX_KEY_PATTERN.sub("[REDACTED]", redacted)
         except Exception:  # ruff: ignore[blind-except]
             return str(data) if isinstance(data, str) else ""
 
@@ -71,7 +77,10 @@ class RedactingFilter(logging.Filter):
             A sanitized dictionary with redacted values.
         """
         try:
-            return {k: self._deep_redact(v, depth + 1) for k, v in list(data.items())}
+            return {
+                self._deep_redact(k, depth + 1): self._deep_redact(v, depth + 1)
+                for k, v in list(data.items())
+            }
         except Exception:  # ruff: ignore[blind-except]
             return data
 
@@ -123,14 +132,14 @@ class RedactingFilter(logging.Filter):
             A sanitized tuple or NamedTuple instance with redacted values.
         """
         try:
-            if hasattr(data, "_fields"):  # Safely unpack NamedTuples
-                try:
-                    return type(data)(*(self._deep_redact(item, depth + 1) for item in data))
-                except (TypeError, ValueError):
-                    return tuple(self._deep_redact(item, depth + 1) for item in data)
-            return tuple(self._deep_redact(item, depth + 1) for item in data)
+            redacted_items = tuple(self._deep_redact(item, depth + 1) for item in data)
         except Exception:  # ruff: ignore[blind-except]
             return data
+        else:
+            if hasattr(data, "_fields"):  # Safely unpack NamedTuples
+                with contextlib.suppress(TypeError, ValueError):
+                    return type(data)(*redacted_items)
+            return redacted_items
 
     def _redact_object(self, data: Any, depth: int) -> Any:
         """Recursively sanitize custom objects, dataclasses, and Pydantic models.
@@ -142,17 +151,17 @@ class RedactingFilter(logging.Filter):
         Returns:
             A sanitized representation of the object.
         """
-        try:
+        with contextlib.suppress(
+            AttributeError, TypeError, ValueError, RuntimeError, RecursionError
+        ):
             if hasattr(data, "model_dump") and callable(data.model_dump):
                 return self._deep_redact(data.model_dump(), depth + 1)
-        except (AttributeError, TypeError, ValueError, RuntimeError):
-            _filter_logger.debug("RedactingFilter: model_dump() failed during log sanitization.")
 
-        try:
+        with contextlib.suppress(
+            AttributeError, TypeError, ValueError, RuntimeError, RecursionError
+        ):
             if hasattr(data, "__dict__"):
                 return self._deep_redact(vars(data), depth + 1)
-        except (AttributeError, TypeError, ValueError, RuntimeError):
-            _filter_logger.debug("RedactingFilter: vars() failed during log sanitization.")
 
         try:
             str_val = str(data)
@@ -190,10 +199,8 @@ class RedactingFilter(logging.Filter):
                 return self._redact_tuple(data, depth)
 
             return self._redact_object(data, depth)
-        except (TypeError, ValueError, AttributeError, RuntimeError):
-            _filter_logger.debug("RedactingFilter: fallback to unredacted data.")
-
-        return data
+        except (TypeError, ValueError, AttributeError, RuntimeError, RecursionError):
+            return data
 
     def filter(self, record: logging.LogRecord) -> bool:
         """Filter out sensitive secrets from log records safely.
@@ -223,6 +230,10 @@ class RedactingFilter(logging.Filter):
                 else:
                     record.args = self._deep_redact(raw_args, 0)
 
+            if record.exc_info and not record.exc_text:
+                with contextlib.suppress(Exception):
+                    record.exc_text = logging.Formatter().formatException(record.exc_info)
+
             if isinstance(record.exc_text, str):
                 record.exc_text = self._redact_str(record.exc_text)
 
@@ -230,7 +241,7 @@ class RedactingFilter(logging.Filter):
             extra_keys = [k for k in list(record.__dict__.keys()) if k not in self._STANDARD_ATTRS]
             for attr_name in extra_keys:
                 record.__dict__[attr_name] = self._deep_redact(record.__dict__[attr_name], 0)
-        except (TypeError, ValueError, AttributeError, KeyError, RuntimeError):
+        except (TypeError, ValueError, AttributeError, KeyError, RuntimeError, RecursionError):
             # Never let logging filters crash application execution
             return True
 
