@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mailgun.endpoints import build_path_from_keys
+from mailgun.handlers.default_handler import build_static_url
 
 
 def handle_bounce_classification(
@@ -27,6 +27,4 @@ def handle_bounce_classification(
     Returns:
         The final URL for the Bounce Classification endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url["base"]).rstrip("/")
-    return f"{base_url}{final_keys}"
+    return build_static_url(url)

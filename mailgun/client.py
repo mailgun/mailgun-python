@@ -16,6 +16,7 @@ Classes:
 
 from __future__ import annotations
 
+import difflib
 import ssl
 import warnings
 import weakref
@@ -24,25 +25,20 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 import requests  # pyright: ignore[reportMissingModuleSource]
 
+from mailgun import routes
+from mailgun._httpx_compat import httpx as httpx2
 from mailgun.config import Config
 from mailgun.endpoints import AsyncEndpoint, BaseEndpoint, Endpoint
 from mailgun.filters import RedactingFilter
 from mailgun.security import SecretAuth, SecureHTTPAdapter, SecurityGuard
 
 
-httpx2: Any
-try:
-    import httpx2 as _httpx2_runtime
-
-    httpx2 = _httpx2_runtime
-except ImportError:  # pragma: no cover
-    httpx2 = None
-
-
 if TYPE_CHECKING:
     import types
 
     import httpx2 as _httpx2_mod
+
+    from mailgun.types import TimeoutType
 
 # ==============================================================================
 # 1. PUBLIC API & GLOBALS
@@ -189,6 +185,59 @@ class BaseClient:
         """Return True when a readiness probe response has HTTP 200 OK status."""
         return bool(hasattr(response, "status_code") and response.status_code == HTTPStatus.OK)
 
+    def _restore_auth(self) -> None:
+        """Restore backed-up credentials if the client was previously closed."""
+        if self.auth is None and self._auth_backup is not None:
+            self.auth = self._auth_backup
+
+    def _effective_tls_context(self) -> Any:
+        """Return caller-supplied SSLContext or the shared hardened TLS 1.2+ context.
+
+        Returns:
+            An SSLContext instance for outbound HTTPS connections.
+        """
+        return (
+            self._ssl_context
+            if self._ssl_context is not None
+            else SecurityGuard.create_tls_context()
+        )
+
+    def _arm_finalizer(self, message: str) -> None:
+        """Register weakref.finalize to warn when a client is GC'd unclosed."""
+        self._finalizer_active = [True]
+        self._finalizer = weakref.finalize(
+            self,
+            _emit_unclosed_warning,
+            self._finalizer_active,
+            message,
+        )
+
+    def _get_route_config(self, name: str) -> tuple[dict[str, Any], dict[str, str]]:
+        """Look up dynamic endpoint route config, rejecting private/protected attrs.
+
+        Returns:
+            Tuple of ``(url_dict, headers_dict)`` for the resolved endpoint.
+
+        Raises:
+            AttributeError: If the requested route is unknown or protected.
+        """
+        if name.startswith("_") or name in {"config", "auth"}:
+            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
+            raise AttributeError(msg)
+        try:
+            return self.config[name]
+        except KeyError:
+            candidates = (
+                set(routes.EXACT_ROUTES.keys())
+                | set(routes.PREFIX_ROUTES.keys())
+                | set(routes.ROUTE_ALIASES.keys())
+            )
+            matches = difflib.get_close_matches(name, sorted(candidates), n=3, cutoff=0.6)
+            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
+            if matches:
+                msg = f"{msg}. Did you mean: {', '.join(matches)}?"
+            raise AttributeError(msg) from None
+
 
 # ==============================================================================
 # 2. SYNCHRONOUS IMPLEMENTATION
@@ -237,17 +286,9 @@ class Client(BaseClient):
             ssl_context=self._ssl_context,
         )
         if self._warn_unclosed:
-            self._arm_finalizer()
-
-    def _arm_finalizer(self) -> None:
-        """Register weakref.finalize to warn if Client is GC'd before close()."""
-        self._finalizer_active = [True]
-        self._finalizer = weakref.finalize(
-            self,
-            _emit_unclosed_warning,
-            self._finalizer_active,
-            "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
-        )
+            self._arm_finalizer(
+                "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
+            )
 
     @staticmethod
     def _build_resilient_session(
@@ -278,15 +319,16 @@ class Client(BaseClient):
     def _ensure_session(self) -> requests.Session:
         """Return the active session, self-healing if previously closed."""
         if self._closed or self._session is None:
-            if self.auth is None and self._auth_backup is not None:
-                self.auth = self._auth_backup
+            self._restore_auth()
             self._session = self._build_resilient_session(
                 trust_env=self._trust_env,
                 ssl_context=self._ssl_context,
             )
             self._closed = False
             if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
-                self._arm_finalizer()
+                self._arm_finalizer(
+                    "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
+                )
         return self._session
 
     def __getattr__(self, name: str) -> Any:
@@ -299,31 +341,17 @@ class Client(BaseClient):
 
         Returns:
             An endpoint instance configured for the requested route.
-
-        Raises:
-            AttributeError: If the requested route is unknown or a magic Python method is invoked.
         """
-        # Protect Data Model: Ignore magic Python methods
-        if (name.startswith("__") and name.endswith("__")) or name in {"config", "auth"}:
-            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
-            raise AttributeError(msg)
-
-        try:
-            url, headers = self.config[name]
-            endpoint = Endpoint(
-                url=url,
-                headers=headers,
-                auth=self.auth,
-                session=self._ensure_session(),
-                timeout=self.timeout,
-                dry_run=self.config.dry_run,
-            )
-
-        except KeyError:
-            # __getattr__ must return AttributeError
-            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
-            raise AttributeError(msg) from None
-
+        url, headers = self._get_route_config(name)
+        session = self._ensure_session()
+        endpoint = Endpoint(
+            url=url,
+            headers=headers,
+            auth=self.auth,
+            session=session,
+            timeout=self.timeout,
+            dry_run=self.config.dry_run,
+        )
         endpoint.retry_policy = getattr(self.config, "retry_policy", None)
         return endpoint
 
@@ -363,7 +391,7 @@ class Client(BaseClient):
         """Exit the synchronous context manager, ensuring connection pools are closed."""
         self.close()
 
-    def ping(self) -> bool:
+    def ping(self, timeout: TimeoutType = None) -> bool:
         """Perform a fast, low-overhead health check to verify API credentials.
 
         This checks network connectivity to the Mailgun infrastructure.
@@ -371,13 +399,16 @@ class Client(BaseClient):
         authentication errors to the application layer. Instead, it returns a
         clean boolean value, making it ideal for container readiness probes.
 
+        Args:
+            timeout: Optional request timeout override.
+
         Returns:
             bool: True if the connection succeeds and credentials are valid (HTTP 200),
                   False on network timeouts, DNS drops, or invalid API keys.
         """
         try:
             # Query the domains endpoint with a strict limit of 1
-            response = self.domains.get(filters={"limit": 1})
+            response = self.domains.get(filters={"limit": 1}, timeout=timeout)
         except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)
@@ -448,30 +479,18 @@ class AsyncClient(BaseClient):
 
         Returns:
             An endpoint instance configured for the requested route.
-
-        Raises:
-            AttributeError: If the requested route is unknown or a magic Python method is invoked.
         """
-        if name.startswith("_") or name in {"config", "auth"}:
-            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
-            raise AttributeError(msg)
-
-        try:
-            url, headers = self.config[name]
-
-            endpoint = AsyncEndpoint(
-                url=url,
-                headers=headers,
-                auth=self.auth,
-                client=self._client,
-                timeout=self.timeout,
-                dry_run=self.config.dry_run,
-            )
-
-        except KeyError:
-            msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
-            raise AttributeError(msg) from None
-
+        url, headers = self._get_route_config(name)
+        self._restore_auth()
+        async_client = self._client
+        endpoint = AsyncEndpoint(
+            url=url,
+            headers=headers,
+            auth=self.auth,
+            client=async_client,
+            timeout=self.timeout,
+            dry_run=self.config.dry_run,
+        )
         endpoint.retry_policy = getattr(self.config, "retry_policy", None)
         return endpoint
 
@@ -492,15 +511,10 @@ class AsyncClient(BaseClient):
             if httpx2 is None:
                 msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
                 raise ImportError(msg)
-            if self.auth is None and self._auth_backup is not None:
-                self.auth = self._auth_backup
+            self._restore_auth()
 
             # Enforce hardened TLS 1.2+ / PQC-P384 context for httpx (CWE-319 / CWE-295)
-            effective_ctx = (
-                self._ssl_context
-                if self._ssl_context is not None
-                else SecurityGuard.create_tls_context()
-            )
+            effective_ctx = self._effective_tls_context()
 
             # Check if the user already provided a custom transport (e.g. for mocking)
             kwargs = self._client_kwargs.copy()
@@ -523,17 +537,12 @@ class AsyncClient(BaseClient):
 
             created_client: _httpx2_mod.AsyncClient = httpx2.AsyncClient(**kwargs)
             self._httpx_client = created_client
-            if self._warn_unclosed:
-                self._finalizer_active = [True]
-                if self._finalizer is None or not self._finalizer.alive:
-                    self._finalizer = weakref.finalize(
-                        self,
-                        _emit_unclosed_warning,
-                        self._finalizer_active,
-                        f"Unclosed {self.__class__.__name__} detected. You must explicitly "
-                        "call '.aclose()' or use the 'async with' context manager to prevent "
-                        "socket and memory leaks.",
-                    )
+            if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
+                self._arm_finalizer(
+                    f"Unclosed {self.__class__.__name__} detected. You must explicitly "
+                    "call '.aclose()' or use the 'async with' context manager to prevent "
+                    "socket and memory leaks.",
+                )
             return created_client
 
         return current_client
@@ -543,22 +552,25 @@ class AsyncClient(BaseClient):
         self._finalizer_active[0] = False
         if self._finalizer is not None:
             self._finalizer.detach()
-        if self._httpx_client:
-            try:
-                # CWE-316: Clear async session
-                self._httpx_client.auth = None
-                self._httpx_client.headers.clear()
-                await self._httpx_client.aclose()
-            finally:
-                self._httpx_client = None
-        self.auth = None
+        try:
+            if self._httpx_client:
+                try:
+                    # CWE-316: Clear async session
+                    self._httpx_client.auth = None
+                    self._httpx_client.headers.clear()
+                    await self._httpx_client.aclose()
+                finally:
+                    self._httpx_client = None
+        finally:
+            self.auth = None
 
     async def __aenter__(self) -> Self:
-        """Enter the asynchronous context manager.
+        """Enter the asynchronous context manager, restoring auth if previously closed.
 
         Returns:
             The AsyncClient instance itself.
         """
+        self._restore_auth()
         return self
 
     async def __aexit__(
@@ -576,7 +588,7 @@ class AsyncClient(BaseClient):
         """
         await self.aclose()
 
-    async def ping(self) -> bool:
+    async def ping(self, timeout: TimeoutType = None) -> bool:  # ruff: ignore[async-function-with-timeout]
         """Perform a fast, low-overhead health check to verify API credentials.
 
         This checks network connectivity to the Mailgun infrastructure.
@@ -584,13 +596,16 @@ class AsyncClient(BaseClient):
         authentication errors to the application layer. Instead, it returns a
         clean boolean value, making it ideal for container readiness probes.
 
+        Args:
+            timeout: Optional request timeout override.
+
         Returns:
             bool: True if the connection succeeds and credentials are valid (HTTP 200),
                   False on network timeouts, DNS drops, or invalid API keys.
         """
         try:
             # Query the domains endpoint with a strict limit of 1
-            response = await self.domains.get(filters={"limit": 1})
+            response = await self.domains.get(filters={"limit": 1}, timeout=timeout)
         except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)

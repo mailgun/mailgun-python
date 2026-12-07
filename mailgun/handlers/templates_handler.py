@@ -22,22 +22,16 @@ def _resolve_templates_base(
     Returns:
         The resolved base URL for the templates endpoint.
     """
+    trimmed = base_url_str.rstrip("/")
     if domain:
-        if base_url_str.endswith("/v4/"):
-            base_url_str = base_url_str[:-4] + "/v3/"
-        elif base_url_str.endswith("/v4"):
-            base_url_str = base_url_str[:-3] + "/v3/"
-
-        base_url_str = base_url_str if base_url_str.endswith("/") else f"{base_url_str}/"
+        prefix = trimmed.removesuffix("/v4")
+        resolved_base = f"{prefix}/v3/" if prefix != trimmed else f"{trimmed}/"
         safe_domain = SecurityGuard.sanitize_path_segment(domain)
-        return f"{base_url_str}{safe_domain}{final_keys}"
+        return f"{resolved_base}{safe_domain}{final_keys}"
 
-    if base_url_str.endswith("/v3/"):
-        base_url_str = base_url_str[:-4] + "/v4/"
-    elif base_url_str.endswith("/v3"):
-        base_url_str = base_url_str[:-3] + "/v4"
-
-    return f"{base_url_str.rstrip('/')}{final_keys}"
+    prefix = trimmed.removesuffix("/v3")
+    resolved_base = f"{prefix}/v4" if prefix != trimmed else trimmed
+    return f"{resolved_base}{final_keys}"
 
 
 def _resolve_template_versions_url(template_url: str, kwargs: dict[str, Any]) -> str:

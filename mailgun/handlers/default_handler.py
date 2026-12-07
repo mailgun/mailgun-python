@@ -469,6 +469,33 @@ def _apply_trailing_ids(
     return keys
 
 
+def build_static_url(url: dict[str, Any]) -> str:
+    """Build a static URL from ``url['base']`` and ``url['keys']`` without path params.
+
+    Returns:
+        The joined base and key segments URL string.
+    """
+    final_keys = build_path_from_keys(url.get("keys", []))
+    return f"{str(url['base']).rstrip('/')}{final_keys}"
+
+
+def resolve_optional_id_url(
+    url: dict[str, Any],
+    kwargs: dict[str, Any] | None,
+    id_key: str,
+) -> str:
+    """Build a static URL with an optional sanitized trailing ID from ``kwargs``.
+
+    Returns:
+        The resolved URL string with optional trailing path segment.
+    """
+    base_url = build_static_url(url)
+    if kwargs and kwargs.get(id_key) is not None:
+        safe_id = SecurityGuard.sanitize_path_segment(kwargs[id_key])
+        return f"{base_url}/{safe_id}"
+    return base_url
+
+
 def handle_default(
     url: dict[str, Any],
     domain: str | None,

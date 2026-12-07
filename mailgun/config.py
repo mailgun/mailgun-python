@@ -173,7 +173,7 @@ class RetryPolicy:
 
         try:
             dt = parsedate_to_datetime(raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError, IndexError):
             return None
         if dt is None:
             return None
@@ -216,17 +216,21 @@ class Config:
     _DOMAINS_RESOURCE: Final[str] = "domains"
 
     # Mapping[str, Any] is used because the values in routes vary in structure
-    _EXACT_ROUTES: Final[Mapping[str, Any]] = MappingProxyType(routes.EXACT_ROUTES)
-    _PREFIX_ROUTES: Final[Mapping[str, Any]] = MappingProxyType(routes.PREFIX_ROUTES)
-    _DOMAIN_ALIASES: Final[Mapping[str, str]] = MappingProxyType(routes.DOMAIN_ALIASES)
+    _EXACT_ROUTES: Final[Mapping[str, Any]] = routes.EXACT_ROUTES
+    _PREFIX_ROUTES: Final[Mapping[str, Any]] = routes.PREFIX_ROUTES
+    _DOMAIN_ALIASES: Final[Mapping[str, str]] = routes.DOMAIN_ALIASES
 
-    _DOMAIN_ENDPOINTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-        routes.DOMAIN_ENDPOINTS,
-    )
+    _DOMAIN_ENDPOINTS: Final[Mapping[str, tuple[str, ...]]] = routes.DOMAIN_ENDPOINTS
     _V1_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS["v1"])
     _V2_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS.get("v2", []))
     _V3_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS["v3"])
     _V4_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS.get("v4", []))
+    _DOMAIN_ENDPOINT_VERSIONS: Final[tuple[tuple[APIVersion, frozenset[str]], ...]] = (
+        (APIVersion.V1, _V1_ENDPOINTS),
+        (APIVersion.V2, _V2_ENDPOINTS),
+        (APIVersion.V4, _V4_ENDPOINTS),
+        (APIVersion.V3, _V3_ENDPOINTS),
+    )
 
     _audit_hook_enabled: bool = False
 
@@ -369,22 +373,17 @@ class Config:
 
         if len(mapped_parts) > 1:
             for part in reversed(mapped_parts[1:]):
-                if part in self._V1_ENDPOINTS:
-                    version = APIVersion.V1
-                    break
-                if part in self._V2_ENDPOINTS:
-                    version = APIVersion.V2
-                    break
-                if part in self._V4_ENDPOINTS:
-                    version = APIVersion.V4
-                    break
-                if part in self._V3_ENDPOINTS:
-                    version = APIVersion.V3
+                matched_version = next(
+                    (ver for ver, endpoints in self._DOMAIN_ENDPOINT_VERSIONS if part in endpoints),
+                    None,
+                )
+                if matched_version is not None:
+                    version = matched_version
                     break
 
         return {
             "base": self._build_base_url(version, self._DOMAINS_RESOURCE),
-            "keys": mapped_parts.copy(),
+            "keys": mapped_parts,
         }
 
     def __getitem__(self, key: str) -> tuple[dict[str, Any], dict[str, str]]:

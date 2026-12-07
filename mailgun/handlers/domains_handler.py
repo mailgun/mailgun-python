@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from mailgun.endpoints import build_path_from_keys
+from mailgun.handlers.default_handler import build_static_url, resolve_optional_id_url
 from mailgun.handlers.error_handler import ApiError
 from mailgun.routes import DOMAIN_ALIASES
 from mailgun.security import SecurityGuard
@@ -225,6 +226,7 @@ def _upgrade_webhook_base_url(
         filters or kwargs.get("filters"),
     ):
         base_url = _upgrade_v3_to_v4(base_url)
+        webhook_name = None
 
     return keys, base_url, webhook_name
 
@@ -494,9 +496,7 @@ def handle_dkimkeys(
     Returns:
         The final URL for the DKIM keys endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url["base"]).rstrip("/")
-    return f"{base_url}{final_keys}"
+    return build_static_url(url)
 
 
 def _resolve_account_webhook_url(
@@ -509,12 +509,7 @@ def _resolve_account_webhook_url(
     Returns:
         The resolved account webhook endpoint URL.
     """
-    final_keys = build_path_from_keys(keys)
-    path = f"{base_url}{final_keys}"
-    if kwargs.get("webhook_id") is not None:
-        safe_id = SecurityGuard.sanitize_path_segment(kwargs["webhook_id"])
-        return f"{path}/{safe_id}"
-    return path
+    return resolve_optional_id_url({"base": base_url, "keys": keys}, kwargs, "webhook_id")
 
 
 def handle_webhooks(
@@ -540,7 +535,7 @@ def handle_webhooks(
     keys = list(url.get("keys", []))
 
     # 1. Account Webhooks (v1)
-    if "/v1" in base_url or not domain:
+    if "v1" in base_url.split("/") or not domain:
         return _resolve_account_webhook_url(base_url, keys, kwargs)
 
     # 2. Domain Webhooks (v3 or v4)

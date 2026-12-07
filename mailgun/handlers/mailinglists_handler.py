@@ -68,14 +68,15 @@ def handle_lists(
         return f"{base}{final_keys}"
 
     safe_addr = SecurityGuard.sanitize_path_segment(addr_val)
+    list_url = f"{base}/lists/{safe_addr}"
 
     if kwargs.get("csv"):
-        return f"{base}/lists/{safe_addr}/members.csv"
+        return f"{list_url}/members.csv"
 
     if kwargs.get("multiple"):
-        return f"{base}/lists/{safe_addr}/members.json"
+        return f"{list_url}/members.json"
 
     if "members" in final_keys:
         return _resolve_members_url(base, safe_addr, list(raw_keys), kwargs)
 
-    return f"{base}/lists/{safe_addr}"
+    return list_url

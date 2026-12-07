@@ -64,6 +64,4 @@ def loads(data: str | bytes | bytearray) -> Any:
     """
     if _orjson is not None:
         return _orjson.loads(data)
-    if isinstance(data, bytearray):
-        return json.loads(bytes(data))
     return json.loads(data)

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import sys
 import time
 import warnings
+from collections.abc import Mapping
 from functools import lru_cache
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
@@ -13,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 import requests  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun import routes
+from mailgun._httpx_compat import httpx as httpx2
 from mailgun._json import dumps as json_dumps
 from mailgun.config import RetryPolicy
 from mailgun.handlers.error_handler import ApiError, MailgunTimeoutError
@@ -20,17 +23,8 @@ from mailgun.logger import get_logger
 from mailgun.security import SecureHTTPAdapter, SecurityGuard
 
 
-httpx2: Any
-try:
-    import httpx2 as _httpx2_runtime
-
-    httpx2 = _httpx2_runtime
-except ImportError:  # pragma: no cover
-    httpx2 = None
-
-
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Generator, Iterable
 
     import httpx2 as _httpx2_mod
 
@@ -386,6 +380,8 @@ class BaseEndpoint:
                 stream_obj.close()
                 if offset and hasattr(stream_obj, "seek"):
                     stream_obj.seek(offset)
+                elif hasattr(stream_obj, "_eof"):
+                    stream_obj._eof = False  # ruff: ignore[private-member-access]
             elif hasattr(stream_obj, "seek"):
                 stream_obj.seek(offset)
 
@@ -499,20 +495,20 @@ class BaseEndpoint:
         return handler(url, domain, method, **kwargs)
 
     def _merge_headers(self, kwargs: dict[str, Any]) -> dict[str, str]:
-        """Safely extract and merge custom headers from kwargs.
+        """Safely extract and merge custom headers from kwargs case-insensitively.
 
         Returns:
             A dictionary containing the safely merged headers.
         """
         custom_headers = kwargs.pop("headers", {})
-        req_headers = self.headers.copy()
-
-        if custom_headers and isinstance(custom_headers, dict):
-            req_headers.update(custom_headers)
-
+        extra = custom_headers.items() if isinstance(custom_headers, Mapping) else ()
         # CWE-400 / Crash Prevention: Enforce string keys and values to
         # prevent HTTP protocol serialization crashes in requests/httpx2.
-        return {str(k): str(v) for k, v in req_headers.items()}
+        by_lower = {
+            str(k).lower(): (str(k), str(v))
+            for k, v in itertools.chain(self.headers.items(), extra)
+        }
+        return dict(by_lower.values())
 
     def _prepare_request(
         self,
@@ -522,6 +518,9 @@ class BaseEndpoint:
         timeout: TimeoutType,
         headers: dict[str, str],
         kwargs: dict[str, Any],
+        *,
+        data: Any | None = None,
+        filters: Mapping[str, str | Any] | None = None,
     ) -> tuple[str, str, str, TimeoutType, dict[str, str], dict[str, Any]]:
         """Security and routing preparation logic.
 
@@ -545,11 +544,17 @@ class BaseEndpoint:
         actual_timeout = timeout if timeout is not None else self._timeout
         safe_timeout = SecurityGuard.sanitize_timeout(actual_timeout)
 
+        url_kwargs = dict(kwargs)
+        if data is not None and "data" not in url_kwargs:
+            url_kwargs["data"] = data
+        if filters is not None and "filters" not in url_kwargs:
+            url_kwargs["filters"] = filters
+
         target_url = self.build_url(
             url,
             domain=target_domain_normalized,
             method=safe_method,
-            **kwargs,
+            **url_kwargs,
         )
         self._warn_if_deprecated(safe_method, target_url)
 
@@ -557,6 +562,48 @@ class BaseEndpoint:
         safe_url_for_log = SecurityGuard.sanitize_log_trace(target_url)
 
         return safe_method, target_url, safe_url_for_log, safe_timeout, safe_headers, safe_kwargs
+
+    def _prepare_api_call(
+        self,
+        method: str,
+        url: dict[str, Any],
+        domain: str | None,
+        timeout: TimeoutType,
+        headers: dict[str, str],
+        kwargs: dict[str, Any],
+        *,
+        data: Any | None = None,
+        filters: Mapping[str, str | Any] | None = None,
+        files: Any | None = None,
+    ) -> tuple[str, str, str, TimeoutType, dict[str, str], dict[str, Any], Any]:
+        """Run shared pre-flight request validation and payload preparation.
+
+        Returns:
+            Tuple of ``(safe_method, target_url, safe_url_for_log, safe_timeout, safe_headers, safe_kwargs, data)``.
+        """
+        safe_method, target_url, safe_url_for_log, safe_timeout, safe_headers, safe_kwargs = (
+            self._prepare_request(
+                method,
+                url,
+                domain,
+                timeout,
+                headers,
+                kwargs,
+                data=data,
+                filters=filters,
+            )
+        )
+        SecurityGuard.validate_no_control_characters(target_url, context="Endpoint URL")
+        prepared_data, safe_headers = self._prepare_payload(data, files, safe_headers)
+        return (
+            safe_method,
+            target_url,
+            safe_url_for_log,
+            safe_timeout,
+            safe_headers,
+            safe_kwargs,
+            prepared_data,
+        )
 
     @staticmethod
     def _cast_query_param(orig_ref: Any, raw_values: list[str]) -> Any:
@@ -584,6 +631,40 @@ class BaseEndpoint:
         if isinstance(orig_ref, set):
             return set(raw_values)
         return parsed_str
+
+    @staticmethod
+    def _extract_paginated_page(
+        response: Any,
+        prev_url: str | None,
+    ) -> tuple[list[Any], str | None]:
+        """Parse a paginated response page and extract items and next cursor URL.
+
+        Returns:
+            Tuple of ``(items, next_url_if_more)``.
+
+        Raises:
+            ApiError: If the response body is not valid JSON.
+        """
+        try:
+            data = response.json()
+        except ValueError as exc:
+            msg = f"Invalid JSON in paginated response: {exc}"
+            raise ApiError(msg) from exc
+        if not isinstance(data, dict):
+            return [], None
+
+        items: list[Any] = data.get("items") or []
+        paging_dict = data.get("paging") or {}
+        next_url = paging_dict.get("next")
+        current_url = getattr(response, "url", None)
+        if (
+            not next_url
+            or not items
+            or next_url == prev_url
+            or (current_url is not None and str(next_url) == str(current_url))
+        ):
+            return items, None
+        return items, str(next_url)
 
     @staticmethod
     def _compute_retry_delay(
@@ -674,6 +755,7 @@ class Endpoint(BaseEndpoint):
             self._session = session
         else:
             standalone_session = requests.Session()
+            standalone_session.trust_env = False
             adapter = SecureHTTPAdapter()
             standalone_session.mount("https://", adapter)
             standalone_session.mount("http://", adapter)
@@ -709,14 +791,25 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object from the server.
         """
-        safe_method, target_url, safe_url_for_log, safe_timeout, safe_headers, safe_kwargs = (
-            self._prepare_request(method, url, domain, timeout, headers, kwargs)
+        (
+            safe_method,
+            target_url,
+            safe_url_for_log,
+            safe_timeout,
+            safe_headers,
+            safe_kwargs,
+            data,
+        ) = self._prepare_api_call(
+            method,
+            url,
+            domain,
+            timeout,
+            headers,
+            kwargs,
+            data=data,
+            filters=filters,
+            files=files,
         )
-
-        SecurityGuard.validate_no_control_characters(target_url, context="Endpoint URL")
-
-        # Prepare payload & headers via BaseEndpoint helper
-        data, safe_headers = self._prepare_payload(data, files, safe_headers)
 
         # --- DRY RUN INTERCEPTOR (SYNC) ---
         if self.dry_run:
@@ -965,7 +1058,7 @@ class Endpoint(BaseEndpoint):
 
     def update(
         self,
-        data: Any | None,
+        data: Any | None = None,
         filters: Mapping[str, str | Any] | None = None,
         domain: str | None = None,
         **kwargs: Any,
@@ -980,17 +1073,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
-        return self.api_call(
-            self._auth,
-            "put",
-            self._url,
-            domain=domain,
-            headers=merged_headers,
-            data=data,
-            filters=filters,
-            **kwargs,
-        )
+        return self.put(data=data, filters=filters, domain=domain, **kwargs)
 
     def delete(self, domain: str | None = None, **kwargs: Any) -> APIResponseType:
         """Send a DELETE request to remove a resource.
@@ -1017,7 +1100,7 @@ class Endpoint(BaseEndpoint):
         filters: Mapping[str, str | Any] | None = None,
         domain: str | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> Generator[dict[str, Any]]:
         """Lazy pagination: yield records one by one without loading all into memory.
 
         Automatically traverses the 'paging' links returned by the Mailgun API.
@@ -1041,29 +1124,22 @@ class Endpoint(BaseEndpoint):
                 try:
                     response.raise_for_status()
                 except requests.HTTPError as exc:
-                    raise ApiError(exc.response) from exc
+                    status = getattr(exc.response, "status_code", "unknown")
+                    raw_url = getattr(exc.response, "url", None)
+                    safe_url = (
+                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
+                    )
+                    msg = f"HTTP {status} on GET {safe_url}"
+                    raise ApiError(msg) from exc
 
-            try:
-                data = response.json()
-            except ValueError as exc:
-                msg = f"Invalid JSON in paginated response: {exc}"
-                raise ApiError(msg) from exc
-            if not isinstance(data, dict):
+            items, next_url = self._extract_paginated_page(response, prev_url)
+            if not items and next_url is None:
                 break
-            items = data.get("items") or []
 
             # Yield items one by one (Lazy Evaluation)
             yield from items
 
-            paging_dict = data.get("paging") or {}
-            next_url = paging_dict.get("next")
-            current_url = getattr(response, "url", None)
-            if (
-                not next_url
-                or not items
-                or next_url == prev_url
-                or (current_url is not None and str(next_url) == str(current_url))
-            ):
+            if next_url is None:
                 break
             prev_url = next_url
 
@@ -1141,13 +1217,25 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object from the server.
         """
-        safe_method, target_url, safe_url_for_log, safe_timeout, safe_headers, safe_kwargs = (
-            self._prepare_request(method, url, domain, timeout, headers, kwargs)
+        (
+            safe_method,
+            target_url,
+            safe_url_for_log,
+            safe_timeout,
+            safe_headers,
+            safe_kwargs,
+            data,
+        ) = self._prepare_api_call(
+            method,
+            url,
+            domain,
+            timeout,
+            headers,
+            kwargs,
+            data=data,
+            filters=filters,
+            files=files,
         )
-
-        SecurityGuard.validate_no_control_characters(target_url, context="Endpoint URL")
-
-        data, safe_headers = self._prepare_payload(data, files, safe_headers)
 
         # --- DRY RUN INTERCEPTOR (ASYNC) ---
         if self.dry_run:
@@ -1163,7 +1251,7 @@ class AsyncEndpoint(BaseEndpoint):
                 content=b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}',
             )
 
-        if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # noqa: PLR2004
+        if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # ruff: ignore[magic-value-comparison]
             safe_timeout = httpx2.Timeout(safe_timeout[1], connect=safe_timeout[0])
 
         safe_kwargs.pop("proxies", None)
@@ -1209,7 +1297,7 @@ class AsyncEndpoint(BaseEndpoint):
                     response = await self._client.request(**request_kwargs)
                 else:
                     tls_ctx = SecurityGuard.create_tls_context()
-                    async with httpx2.AsyncClient(verify=tls_ctx) as temp_client:
+                    async with httpx2.AsyncClient(verify=tls_ctx, trust_env=False) as temp_client:
                         response = await temp_client.request(**request_kwargs)
 
                 status_code = response.status_code
@@ -1411,7 +1499,7 @@ class AsyncEndpoint(BaseEndpoint):
 
     async def update(
         self,
-        data: Any | None,
+        data: Any | None = None,
         filters: Mapping[str, str | Any] | None = None,
         domain: str | None = None,
         **kwargs: Any,
@@ -1426,18 +1514,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
-
-        return await self.api_call(
-            self._auth,
-            "put",
-            self._url,
-            domain=domain,
-            headers=merged_headers,
-            data=data,
-            filters=filters,
-            **kwargs,
-        )
+        return await self.put(data=data, filters=filters, domain=domain, **kwargs)
 
     async def delete(self, domain: str | None = None, **kwargs: Any) -> AsyncAPIResponseType:
         """Send an asynchronous DELETE request to remove a resource.
@@ -1464,7 +1541,7 @@ class AsyncEndpoint(BaseEndpoint):
         filters: Mapping[str, str | Any] | None = None,
         domain: str | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> AsyncGenerator[dict[str, Any]]:
         """Lazy pagination: yield records asynchronously one by one without loading all into memory.
 
         Automatically traverses the 'paging' links returned by the Mailgun API.
@@ -1484,33 +1561,31 @@ class AsyncEndpoint(BaseEndpoint):
 
             # Defensive status check: Convert raw HTTPStatusError into SDK's standard ApiError
             if hasattr(response, "raise_for_status"):
+                http_errors: tuple[type[BaseException], ...] = (
+                    (httpx2.HTTPStatusError, requests.HTTPError)
+                    if httpx2 is not None
+                    else (requests.HTTPError,)
+                )
                 try:
                     response.raise_for_status()
-                except httpx2.HTTPStatusError as exc:
-                    raise ApiError(exc.response) from exc
+                except http_errors as exc:
+                    resp = getattr(exc, "response", response)
+                    status = getattr(resp, "status_code", "unknown")
+                    raw_url = getattr(resp, "url", None)
+                    safe_url = (
+                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
+                    )
+                    msg = f"HTTP {status} on GET {safe_url}"
+                    raise ApiError(msg) from exc
 
-            try:
-                data = response.json()
-            except ValueError as exc:
-                msg = f"Invalid JSON in paginated response: {exc}"
-                raise ApiError(msg) from exc
-            # Stop if response payload is not a valid JSON mapping (e.g. error list or gateway shock)
-            if not isinstance(data, dict):
+            items, next_url = self._extract_paginated_page(response, prev_url)
+            if not items and next_url is None:
                 break
 
-            items = data.get("items") or []
             for item in items:
                 yield item
 
-            paging_dict = data.get("paging") or {}
-            next_url = paging_dict.get("next")
-            current_url = getattr(response, "url", None)
-            if (
-                not next_url
-                or not items
-                or next_url == prev_url
-                or (current_url is not None and str(next_url) == str(current_url))
-            ):
+            if next_url is None:
                 break
             prev_url = next_url
 

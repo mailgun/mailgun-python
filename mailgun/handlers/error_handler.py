@@ -2,6 +2,7 @@
 
 Exceptions:
     - ApiError: Base exception for API errors.
+    - DeliverabilityError: Raised when SpamGuard detects critical HTML deliverability flaws.
     - MailgunTimeoutError: Raised when a request to the Mailgun API times out.
     - RouteNotFoundError: Raised when the requested endpoint cannot be resolved.
     - UploadError: Raised when the maximum message size is greater than 25 MB.

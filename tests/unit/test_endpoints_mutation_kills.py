@@ -475,7 +475,7 @@ class TestAsyncEndpointAndHelperMutations:
         monkeypatch.setattr(SecurityGuard, "create_tls_context", lambda: fake_ctx)
         captured_verify: list[object] = []
 
-        def _fake_async_client(*, verify: object = None) -> Any:
+        def _fake_async_client(*, verify: object = None, **_kw: Any) -> Any:
             captured_verify.append(verify)
             return temp_cm
 

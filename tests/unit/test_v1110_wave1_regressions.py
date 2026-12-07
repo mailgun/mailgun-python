@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import warnings
+from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -13,8 +15,9 @@ import mailgun
 import mailgun.client
 import mailgun.endpoints
 from mailgun._httpx_compat import HAS_HTTPX2
+from mailgun.builders import MailgunMessageBuilder
 from mailgun.config import Config
-from mailgun.handlers import error_handler
+from mailgun.handlers import domains_handler, error_handler
 from mailgun.handlers.ip_pools_handler import handle_ippools
 from mailgun.handlers.ips_handler import handle_ips
 
@@ -169,3 +172,216 @@ class TestExportsAndRouting:
             handle_ips(url, None, None, ip="1.2.3.4")
             == "https://api.mailgun.net/v3/ips/1.2.3.4/domains"
         )
+
+    def test_sync_client_close_and_reenter_restores_auth_for_endpoint(self) -> None:
+        client = mailgun.client.Client(auth=("api", "key-secret"))
+        client.close()
+        assert client.auth is None
+        ep = client.domains
+        assert ep._auth == ("api", "key-secret")
+        client.close()
+
+    @pytest.mark.asyncio
+    async def test_async_client_aclose_and_reuse_restores_auth_for_endpoint(self) -> None:
+        pytest.importorskip("httpx2")
+        async_client = mailgun.client.AsyncClient(auth=("api", "key-secret"), dry_run=True)
+        await async_client.aclose()
+        assert async_client.auth is None
+        ep = async_client.domains
+        assert ep._auth == ("api", "key-secret")
+        await async_client.aclose()
+
+    def test_merge_headers_accepts_mapping_and_overrides_case_insensitively(self) -> None:
+        ep = mailgun.endpoints.BaseEndpoint(
+            url={"base": "https://api.mailgun.net/v3/", "keys": ["domains"]},
+            headers={"Content-Type": "application/json", "User-Agent": "mailgun-python"},
+            auth=("api", "key-secret"),
+        )
+        merged = ep._merge_headers({"headers": MappingProxyType({"content-type": "text/plain"})})
+        assert merged == {"content-type": "text/plain", "User-Agent": "mailgun-python"}
+        assert "Content-Type" not in merged
+
+    def test_standalone_endpoint_enforces_trust_env_false(self) -> None:
+        ep = mailgun.endpoints.Endpoint(
+            url={"base": "https://api.mailgun.net/v3/", "keys": ["domains"]},
+            headers={},
+            auth=("api", "key-secret"),
+        )
+        try:
+            assert ep._session.trust_env is False
+        finally:
+            ep._session.close()
+
+    def test_chunked_streamer_retries_from_offset_zero_without_empty_body(
+        self, tmp_path: Path
+    ) -> None:
+        from mailgun.builders import ChunkedStreamer
+        from mailgun.config import RetryPolicy
+
+        attach = tmp_path / "payload.txt"
+        attach.write_bytes(b"hello-retry-world")
+        streamer = ChunkedStreamer(attach, safe_base_dir=tmp_path, chunk_size=5)
+
+        observed_bodies: list[bytes] = []
+
+        class _FakeResp:
+            def __init__(self, status_code: int) -> None:
+                self.status_code = status_code
+                self.headers: dict[str, str] = {}
+
+            def close(self) -> None:
+                pass
+
+        def _fake_request(*_args: Any, **kwargs: Any) -> _FakeResp:
+            files_arg = kwargs["files"]
+            stream = files_arg[0][1][1]
+            chunks = list(stream)
+            observed_bodies.append(b"".join(chunks))
+            return _FakeResp(503 if len(observed_bodies) == 1 else 200)
+
+        ep = mailgun.endpoints.Endpoint(
+            url={"base": "https://api.mailgun.net/v3/", "keys": ["messages"]},
+            headers={},
+            auth=("api", "key-secret"),
+        )
+        ep.retry_policy = RetryPolicy(max_retries=1, base_delay=0.0)
+        try:
+            with (
+                patch.object(ep._session, "post", side_effect=_fake_request),
+                patch("mailgun.endpoints.time.sleep"),
+            ):
+                resp = ep.create(
+                    domain="example.com",
+                    data={"to": "a@b.com"},
+                    files=[("attachment", ("payload.txt", streamer))],
+                )
+            assert resp.status_code == 200
+            assert observed_bodies == [b"hello-retry-world", b"hello-retry-world"]
+        finally:
+            streamer.close()
+            ep._session.close()
+
+
+class TestRound5CoreRegressions:
+    def test_unknown_route_attribute_error_includes_close_match_hint(self) -> None:
+        with (
+            mailgun.client.Client(auth=("api", "key-test")) as client,
+            pytest.raises(
+                AttributeError,
+                match=r"'Client' object has no attribute 'domainz'.*Did you mean:.*domains",
+            ),
+        ):
+            _ = client.domainz
+
+    def test_client_ping_accepts_optional_timeout(self) -> None:
+        with mailgun.client.Client(auth=("api", "key-test")) as client:
+            mock_resp = MagicMock(status_code=200)
+            with patch.object(client._session, "get", return_value=mock_resp) as mock_get:
+                assert client.ping(timeout=2.5) is True
+                assert mock_get.call_args.kwargs["timeout"] == 2.5
+
+    @pytest.mark.asyncio
+    async def test_async_client_ping_accepts_optional_timeout(self) -> None:
+        if not HAS_HTTPX2:
+            pytest.skip("requires mailgun[async] (httpx2)")
+        async with mailgun.client.AsyncClient(auth=("api", "key-test")) as client:
+            recorded: dict[str, Any] = {}
+
+            async def _fake_get(
+                _self: Any,
+                *,
+                filters: Any = None,
+                domain: Any = None,
+                **kwargs: Any,
+            ) -> MagicMock:
+                recorded["filters"] = filters
+                recorded["domain"] = domain
+                recorded.update(kwargs)
+                return MagicMock(status_code=200)
+
+            with patch.object(mailgun.endpoints.AsyncEndpoint, "get", _fake_get):
+                assert await client.ping(timeout=1.5) is True
+                assert recorded["timeout"] == 1.5
+
+    def test_domains_handler_v4_webhook_omits_webhook_name_suffix(self) -> None:
+        url = {"base": "https://api.mailgun.net/v3/", "keys": ["domains", "webhooks"]}
+        result = domains_handler.handle_domains(
+            url,
+            domain="example.com",
+            _method="post",
+            data={"event_types": ["clicked"], "url": "https://a.example/hook"},
+            webhook_name="clicked",
+        )
+        assert result == "https://api.mailgun.net/v4/example.com/webhooks"
+
+    def test_handle_webhooks_v10_proxy_does_not_false_match_v1(self) -> None:
+        url = {"base": "https://proxy.example/v10", "keys": ["webhooks"]}
+        result = domains_handler.handle_webhooks(
+            url,
+            domain="example.com",
+            method="get",
+            webhook_name="delivered",
+        )
+        assert result == "https://proxy.example/v10/example.com/webhooks/delivered"
+
+    def test_handle_dkimkeys_uses_static_url(self) -> None:
+        url = {"base": "https://api.mailgun.net/v1/", "keys": ["dkim", "keys"]}
+        assert (
+            domains_handler.handle_dkimkeys(url, None, None)
+            == "https://api.mailgun.net/v1/dkim/keys"
+        )
+
+    def test_builder_add_recipient_rejects_control_characters(self) -> None:
+        builder = MailgunMessageBuilder("sender@example.com")
+        with pytest.raises(ValueError, match="Security Alert"):
+            builder.add_recipient("victim@example.com\r\nBcc: evil@example.com")
+
+    def test_endpoint_stream_formats_api_error_with_status_and_url(self) -> None:
+        ep = mailgun.endpoints.Endpoint(
+            url={"base": "https://api.mailgun.net/v3/", "keys": ["events"]},
+            headers={},
+            auth=("api", "key-test"),
+        )
+        resp = requests.Response()
+        resp.status_code = 404
+        resp.url = "https://api.mailgun.net/v3/example.com/events?api_key=secret"
+        try:
+            with (
+                patch.object(mailgun.endpoints.Endpoint, "get", return_value=resp),
+                pytest.raises(
+                    error_handler.ApiError,
+                    match=r"HTTP 404 on GET https://api\.mailgun\.net/v3/example\.com/events",
+                ),
+            ):
+                list(ep.stream(domain="example.com"))
+        finally:
+            ep._session.close()
+
+    @pytest.mark.asyncio
+    async def test_async_endpoint_stream_handles_httpx2_none(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        if not HAS_HTTPX2:
+            pytest.skip("requires mailgun[async] (httpx2)")
+        ep = mailgun.endpoints.AsyncEndpoint(
+            url={"base": "https://api.mailgun.net/v3/", "keys": ["events"]},
+            headers={},
+            auth=("api", "key-test"),
+        )
+        monkeypatch.setattr(mailgun.endpoints, "httpx2", None)
+        resp = requests.Response()
+        resp.status_code = 500
+        resp.url = "https://api.mailgun.net/v3/example.com/events"
+
+        async def _fake_get(*_args: Any, **_kwargs: Any) -> requests.Response:
+            return resp
+
+        with (
+            patch.object(mailgun.endpoints.AsyncEndpoint, "get", side_effect=_fake_get),
+            pytest.raises(
+                error_handler.ApiError,
+                match=r"HTTP 500 on GET https://api\.mailgun\.net/v3/example\.com/events",
+            ),
+        ):
+            _ = [item async for item in ep.stream(domain="example.com")]
