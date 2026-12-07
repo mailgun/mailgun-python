@@ -261,6 +261,41 @@ class TestExportsAndRouting:
             streamer.close()
             ep._session.close()
 
+    def test_v4_multi_event_webhook_upgrade_via_client_and_idempotency_lazy_seek(
+        self, tmp_path: Any
+    ) -> None:
+        from mailgun.builders import ChunkedStreamer
+        from mailgun.security import IdempotencyGuard
+
+        client = mailgun.client.Client(auth=("api", "key-secret"))
+        try:
+            with patch.object(client._session, "post") as mock_post:
+                mock_post.return_value = MagicMock(status_code=200)
+                client.domains_webhooks.create(
+                    domain="example.com",
+                    data={"url": "https://example.com/hook", "event_types": ["delivered"]},
+                )
+                assert mock_post.call_args.args[0].endswith("/v4/domains/example.com/webhooks")
+
+                client.domains_webhooks.create(
+                    domain="example.com",
+                    data={"id": "delivered", "url": ["https://example.com/hook"]},
+                )
+                assert mock_post.call_args.args[0].endswith("/v3/domains/example.com/webhooks")
+        finally:
+            client.close()
+
+        attach = tmp_path / "idemp.bin"
+        attach.write_bytes(b"idempotent-payload")
+        streamer = ChunkedStreamer(attach, safe_base_dir=tmp_path, chunk_size=8)
+        key = IdempotencyGuard.generate_key(
+            "POST",
+            {"base": "https://api.mailgun.net/v3/", "keys": ["example.com", "messages"]},
+            files=[("attachment", ("idemp.bin", streamer))],
+        )
+        assert key
+        assert streamer._file is None
+
 
 class TestRound5CoreRegressions:
     def test_unknown_route_attribute_error_includes_close_match_hint(self) -> None:

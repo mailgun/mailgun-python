@@ -8,6 +8,7 @@ import logging
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import atheris
 import requests
@@ -58,9 +59,6 @@ def _mock_send(
     return resp
 
 
-requests.adapters.HTTPAdapter.send = _mock_send  # type: ignore[method-assign]
-
-
 def TestOneInput(data: bytes) -> None:
     """Fuzz 265-path OpenAPI route resolution and Client dispatch."""
     if len(data) < 8 or not _OPERATIONS:
@@ -71,7 +69,10 @@ def TestOneInput(data: bytes) -> None:
     domain = fdp.ConsumeUnicodeNoSurrogates(24) if fdp.ConsumeBool() else op.get("domain")
 
     try:
-        with Client(auth=("api", "fuzz-key")) as client:
+        with (
+            patch.object(requests.adapters.HTTPAdapter, "send", _mock_send),
+            Client(auth=("api", "fuzz-key")) as client,
+        ):
             endpoint = getattr(client, op["route_key"])
             kwargs: dict[str, Any] = dict(op.get("call_kwargs") or {})
             if domain is not None:

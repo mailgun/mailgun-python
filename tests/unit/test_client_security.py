@@ -7,10 +7,9 @@ import ssl
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import requests  # pyright: ignore[reportMissingModuleSource]
 
@@ -23,6 +22,13 @@ from mailgun.client import (
     SecurityGuard,
 )
 from mailgun.handlers.error_handler import ApiError
+from tests.conftest import requires_httpx2
+
+
+if TYPE_CHECKING:
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 from mailgun.security import SecretAuth, SpamGuard
 
 
@@ -90,7 +96,7 @@ class TestSecurityGuardGeneral:
             connect = 5.0
             read = 15.0
 
-        res = SecurityGuard.sanitize_timeout(DummyHttpxTimeout())
+        res = SecurityGuard.sanitize_timeout(DummyHttpxTimeout())  # type: ignore[arg-type]
         assert res == (5.0, 15.0)
 
         with pytest.raises(ValueError, match="exceeds maximum allowed boundary"):
@@ -461,9 +467,10 @@ class TestTransportSecurity:
             ssl_ctx = kwargs["ssl_context"]
             assert ssl_ctx.minimum_version == ssl.TLSVersion.TLSv1_2
 
+    @requires_httpx2
     def test_async_client_enforces_tls12_transport(self) -> None:
         client = AsyncClient(auth=("api", "key-mock"))
-        ssl_ctx = client._client._transport._pool._ssl_context  # pyright: ignore[reportOptionalMemberAccess]
+        ssl_ctx = client._client._transport._pool._ssl_context  # type: ignore[attr-defined]  # pyright: ignore[reportOptionalMemberAccess]
         assert ssl_ctx.minimum_version == ssl.TLSVersion.TLSv1_2
 
     @patch("sys.audit")
@@ -481,6 +488,7 @@ class TestTransportSecurity:
             "https://api.mailgun.net/v3/domains",
         )
 
+    @requires_httpx2
     @pytest.mark.asyncio
     @patch("sys.audit")
     async def test_async_client_emits_audit_hook(self, mock_audit: MagicMock) -> None:
@@ -528,6 +536,7 @@ class TestExceptionSafety:
             client.domains.get()
         assert "https://api.mailgun.net/v3/domains" in mock_logger_exc.call_args[0][2]
 
+    @requires_httpx2
     @pytest.mark.asyncio
     @patch("mailgun.endpoints.logger.critical")
     async def test_async_connection_exception_logs_safely(

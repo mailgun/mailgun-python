@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import requests
 
@@ -19,10 +18,15 @@ from mailgun.config import RetryPolicy
 from mailgun.endpoints import AsyncEndpoint, Endpoint, build_path_from_keys
 from mailgun.handlers.error_handler import ApiError, MailgunTimeoutError
 from mailgun.security import SecureHTTPAdapter, SecurityGuard
+from tests.conftest import requires_httpx2
 
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 
 
 _ENDPOINTS_MOD: Any = sys.modules["mailgun.endpoints"]
@@ -68,6 +72,7 @@ class _UnseekableStream:
 
 
 class TestSyncEndpointApiCallMutations:
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_control_char_in_target_url_checks_exact_context(
         self,
@@ -271,6 +276,7 @@ class TestSyncEndpointApiCallMutations:
         ep.api_call(("api", "key"), "get", BASE_URL_DICT, headers={})
         assert session.get.call_count == 2
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_zero_attempts_returns_none(self) -> None:
         session = MagicMock(spec=requests.Session)
@@ -387,6 +393,7 @@ class TestSyncEndpointApiCallMutations:
 
 
 class TestAsyncEndpointAndHelperMutations:
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_dry_run_temp_client_and_retry_logs(
         self,
@@ -475,8 +482,8 @@ class TestAsyncEndpointAndHelperMutations:
         monkeypatch.setattr(SecurityGuard, "create_tls_context", lambda: fake_ctx)
         captured_verify: list[object] = []
 
-        def _fake_async_client(*, verify: object = None, **_kw: Any) -> Any:
-            captured_verify.append(verify)
+        def _fake_async_client(*, verify: object = None, trust_env: bool = True, **_kw: Any) -> Any:
+            captured_verify.append((verify, trust_env))
             return temp_cm
 
         monkeypatch.setattr(httpx2, "AsyncClient", _fake_async_client)
@@ -484,10 +491,11 @@ class TestAsyncEndpointAndHelperMutations:
         await standalone_async.api_call(
             ("api", "key"), "put", BASE_URL_DICT, headers={}, data=b"raw"
         )
-        assert captured_verify == [fake_ctx]
+        assert captured_verify == [(fake_ctx, False)]
         assert temp_inner.request.call_args.kwargs["content"] == b"raw"
         assert "files" not in temp_inner.request.call_args.kwargs
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_error_branches_and_import_guard(
         self,
@@ -576,6 +584,7 @@ class TestAsyncEndpointAndHelperMutations:
             BASE_EP._handle_api_error(pre_err, "get", EXPECTED_URL)
         assert re_exc.value is pre_err
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_sync_and_async_verb_methods_forward_exact_args(self) -> None:
         standalone: Any = Endpoint(url=BASE_URL_DICT, headers={"Base": "0"}, auth=("api", "key"))
@@ -904,6 +913,7 @@ class TestAsyncEndpointAndHelperMutations:
         assert current["cursor"] == "nxt"
         assert current["multi"] == ["1", "2"]
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_sync_and_async_stream_pagination_and_error_guards(self) -> None:
         sync_ep = Endpoint(

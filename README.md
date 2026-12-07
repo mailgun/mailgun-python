@@ -5,6 +5,21 @@ Welcome to the official Python SDK for [Mailgun](http://www.mailgun.com/)!
 Check out all the resources and Python code examples in the official
 [Mailgun Documentation](https://documentation.mailgun.com).
 
+```bash
+pip install mailgun
+```
+
+```python
+import os
+from mailgun import Client
+
+with Client(auth=("api", os.environ["APIKEY"])) as client:
+    resp = client.messages.create(
+        domain=os.environ["DOMAIN"],
+        data={"from": "me@example.com", "to": "you@example.com", "subject": "Hi", "text": "Hello!"},
+    )
+```
+
 ## Table of contents
 
 - [Mailgun Python SDK](#mailgun-python-sdk)
@@ -150,7 +165,9 @@ At runtime the package requires `requests >=2.33.0`. Optional extras include:
 
 - `[async]`: `httpx2 >=2.7.0` for `AsyncClient` / `AsyncEndpoint`.
 - `[speedups]`: `orjson >=3.10.0` for accelerated JSON encoding/decoding via `mailgun._json` (transparently falls back to stdlib `json`).
-- `[all]`: installs `[async]`, `[speedups]`, `pydantic >=2.13.4`, and `fastapi >=0.100.0`.
+- `[pydantic]`: `pydantic >=2.13.4` for `mailgun.ext.pydantic` (`SendMessageSchema`).
+- `[fastapi]`: `fastapi >=0.100.0` (plus `pydantic >=2.13.4`) for FastAPI webhook/schema integration.
+- `[all]`: installs `[async]`, `[speedups]`, `[pydantic]`, and `[fastapi]`.
 
 ### Test dependencies
 
@@ -276,7 +293,7 @@ For simple scripts, lambdas, or single-request apps, you can initialize and use 
 
 ```python
 import os
-from mailgun.client import Client
+from mailgun import Client
 
 client = Client(auth=("api", os.environ["APIKEY"]))
 client.messages.create(domain="your-domain.com", data={"to": "user@example.com"})
@@ -292,7 +309,7 @@ Initialize your Mailgun client using the with context manager to ensure connecti
 
 ```python
 import os
-from mailgun.client import Client
+from mailgun import Client
 
 # Sockets are safely managed and closed automatically
 with Client(auth=("api", os.environ["APIKEY"])) as client:
@@ -316,13 +333,13 @@ SDK provides native async version of the client to use in asynchronous applicati
 ```python
 import asyncio
 import os
-from mailgun.client import AsyncClient
+from mailgun import AsyncClient
 
 
 async def main():
     # BEST PRACTICE: Use the async context manager for safe connection pooling
     # and automatic socket teardown.
-    async with AsyncClient(auth=("api", "your-api-key")) as client:
+    async with AsyncClient(auth=("api", os.environ["APIKEY"])) as client:
         response = await client.messages.create(
             domain=os.environ["DOMAIN"],
             data={
@@ -366,7 +383,7 @@ logging.basicConfig(format="%(levelname)s - %(name)s - %(message)s")
 # Now, any API errors or requests will be printed to your console
 with Client(auth=("api", "key-super-secret-12345")) as client:
     # API keys will be redacted:
-    # "Sending request to https://api.mailgun.net/v3/messages with auth ('api', 'key-[REDACTED]')"
+    # "Sending request to https://api.mailgun.net/v3/example.com/domains with auth ('api', 'key-[REDACTED]')"
     client.domains.get(domain=os.environ["DOMAIN"])
 ```
 
@@ -469,7 +486,7 @@ During local development and automated CI/CD test runs, you can instantiate the 
 
 ```python
 import os
-from mailgun.client import Client
+from mailgun import Client
 
 # dry_run=True intercepts the network call and prevents actual delivery.
 # Network requests will be skipped, returning a synthetic 200 OK MockResponse
@@ -1668,7 +1685,7 @@ with Client(auth=("api", os.environ["APIKEY"])) as client:
 
 ```python
 import os
-from mailgun.client import Client
+from mailgun import Client
 
 
 def post_keys() -> None:
@@ -1899,7 +1916,7 @@ You can globally **opt in** to have the SDK automatically listen to these events
 ```python
 import logging
 import os
-from mailgun.client import Client
+from mailgun import Client
 from mailgun.config import Config
 
 logging.basicConfig(level=logging.INFO)
@@ -1920,7 +1937,7 @@ The SDK includes a zero-network static analyzer called **SpamGuard**. It evaluat
 
 ```python
 import os
-from mailgun.client import Client
+from mailgun import Client
 from mailgun.handlers.error_handler import DeliverabilityError
 
 domain = os.environ["DOMAIN"]

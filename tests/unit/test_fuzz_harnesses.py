@@ -160,7 +160,12 @@ def _run_all_harnesses_smoke() -> None:
     tracemalloc.start()
     try:
         for fuzz_file in fuzz_files:
-            mod = _load_fuzz_module(fuzz_file)
+            try:
+                mod = _load_fuzz_module(fuzz_file)
+            except ImportError as exc:
+                if "httpx2" in str(exc) and importlib.util.find_spec("httpx2") is None:
+                    continue
+                raise
             test_one_input = getattr(mod, "TestOneInput", None)
             assert callable(test_one_input), f"{fuzz_file.name} missing TestOneInput"
             for seed in DETERMINISTIC_SEEDS:
@@ -168,12 +173,6 @@ def _run_all_harnesses_smoke() -> None:
                     test_one_input(seed)
                 except RuntimeError as exc:
                     if fuzz_file.name == "fuzz_differential.py" and "Semantic Divergence" in str(
-                        exc
-                    ):
-                        continue
-                    raise
-                except AttributeError as exc:
-                    if fuzz_file.name == "fuzz_json_and_retry_after.py" and "compute_delay" in str(
                         exc
                     ):
                         continue
@@ -198,6 +197,7 @@ class TestFuzzHarnessesSmoke:
             [sys.executable, str(Path(__file__).resolve()), "--run-fuzz-smoke"],
             capture_output=True,
             text=True,
+            timeout=60,
             check=False,
         )
         assert res.returncode == 0, f"Fuzz smoke subprocess failed:\n{res.stdout}\n{res.stderr}"

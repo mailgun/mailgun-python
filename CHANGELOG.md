@@ -22,7 +22,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 ### Changed
 
 - **PEP 562 Lazy Top-Level Exports (`mailgun/__init__.py`):** Deferred loading of `requests`, `httpx2`, `mailgun.client`, `mailgun.endpoints`, and `mailgun.builders` until attribute access, reducing `import mailgun` cold-start overhead.
-- **Declarative Handler Dispatch & Complexity Reduction:** Replaced `_load_handler`'s branching chain with `_HANDLER_REGISTRY` in `mailgun/endpoints.py`, consolidated shared retry/logging/pagination helpers on `BaseEndpoint` and `BaseClient`, and decomposed `IdempotencyGuard.generate_key()` in `mailgun/security.py`.
+- **Declarative Handler Dispatch & Complexity Reduction:** Replaced `_load_handler`'s branching chain with `_HANDLER_LOADERS` in `mailgun/endpoints.py`, consolidated shared retry/logging/pagination helpers on `BaseEndpoint` and `BaseClient`, and decomposed `IdempotencyGuard.generate_key()` in `mailgun/security.py`.
 - **Packaging & Release Gating:** Upgraded PyPI classifier to `Development Status :: 5 - Production/Stable`, configured `[tool.pytest.ini_options]` (`asyncio_mode = "auto"`), and preserved `is_stable == 'true'` gating in `.github/workflows/publish.yml` so pre-releases publish only to TestPyPI while stable GitHub releases publish to PyPI and attach the CycloneDX SBOM.
 
 ### Fixed

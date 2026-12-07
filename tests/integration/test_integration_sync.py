@@ -379,6 +379,7 @@ class DomainTests(unittest.TestCase):
         server_key_path = Path(".server.key")
         subprocess.run(
             ["openssl", "genrsa", "-traditional", "-out", server_key_path, "--", "2048"],
+            timeout=60,
             check=True,
         )
 
@@ -451,6 +452,7 @@ class DomainTests(unittest.TestCase):
         server_key_path = Path(".server.key")
         subprocess.run(
             ["openssl", "genrsa", "-traditional", "-out", server_key_path, "--", "2048"],
+            timeout=60,
             check=True,
         )
         files = [
@@ -491,6 +493,7 @@ class DomainTests(unittest.TestCase):
         server_key_path = Path(".server.key")
         subprocess.run(
             ["openssl", "genpkey", "-algorithm", "Ed25519", "-out", server_key_path],
+            timeout=60,
             check=True,
         )
 
@@ -539,6 +542,7 @@ class DomainTests(unittest.TestCase):
         server_key_path = Path(".server.key")
         subprocess.run(
             ["openssl", "genrsa", "-traditional", "-out", server_key_path, "--", "2048"],
+            timeout=60,
             check=True,
         )
         files = [

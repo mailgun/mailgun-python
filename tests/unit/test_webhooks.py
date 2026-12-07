@@ -140,6 +140,19 @@ def test_parse_webhook_event_raises_on_invalid_or_missing_event_data() -> None:
             key,
         )
 
+    assert verify_webhook_payload(b"[" * 2000, key) is False
+
+    from mailgun.security import SecurityGuard
+
+    with pytest.raises(TypeError, match="finite int or float"):
+        SecurityGuard.verify_webhook(
+            signing_key=key,
+            timestamp=now,
+            token=token,
+            signature=sig,
+            max_age_seconds=False,
+        )
+
 
 def test_parse_webhook_event_rejects_oversized_and_nan_payloads() -> None:
     key = "webhook-key"

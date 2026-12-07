@@ -74,7 +74,7 @@ def delete_bulk_list_validate_sync(api_key: str) -> None:
     :return: None
     """
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_bulk.delete(list_name="python2_list")
+        response = client.address_bulk.delete(list_name="python2_list")
         _print_response("DELETE Bulk List Validate (Sync)", response)
 
 
@@ -84,7 +84,7 @@ def get_bulk_list_validate_sync(api_key: str) -> None:
     :return: None
     """
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_bulk.get(list_name="python2_list")
+        response = client.address_bulk.get(list_name="python2_list")
         _print_response("GET Specific Bulk List Validate (Sync)", response)
 
 
@@ -95,7 +95,7 @@ def get_bulk_validate_sync(api_key: str) -> None:
     """
     params: dict[str, int] = {"limit": 2}
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_bulk.get(filters=params)
+        response = client.address_bulk.get(filters=params)
         _print_response("GET Bulk Validate (Sync)", response)
 
 
@@ -120,7 +120,7 @@ def post_bulk_list_validate_sync(api_key: str, csv_filepath: Path) -> None:
     files: dict[str, tuple[str, bytes, str]] = {"file": (csv_filepath.name, csv_data, "text/csv")}
 
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_bulk.create(files=files, list_name="python2_list")
+        response = client.address_bulk.create(files=files, list_name="python2_list")
         _print_response("POST Bulk List Validate (Sync)", response)
 
 
@@ -136,9 +136,7 @@ async def post_bulk_list_validate_async(api_key: str, csv_filepath: Path) -> Non
     files: dict[str, tuple[str, bytes, str]] = {"file": (csv_filepath.name, csv_data, "text/csv")}
 
     async with AsyncClient(auth=("api", api_key)) as client:
-        response = await client.addressvalidate_bulk.create(
-            files=files, list_name="async_python_list"
-        )
+        response = await client.address_bulk.create(files=files, list_name="async_python_list")
         _print_response("POST Bulk List Validate (Async)", response)
 
 
@@ -153,7 +151,7 @@ def delete_preview_sync(api_key: str) -> None:
     :return: None
     """
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_preview.delete(list_name="python_list")
+        response = client.address_preview.delete(list_name="python_list")
         _print_response("DELETE Preview (Sync)", response)
 
 
@@ -163,7 +161,7 @@ def get_preview_sync(api_key: str) -> None:
     :return: None
     """
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_preview.get()
+        response = client.address_preview.get()
         _print_response("GET Preview (Sync)", response)
 
 
@@ -180,7 +178,7 @@ def post_preview_sync(api_key: str, csv_filepath: Path) -> None:
     files: dict[str, tuple[str, bytes, str]] = {"file": (csv_filepath.name, csv_data, "text/csv")}
 
     with Client(auth=("api", api_key)) as client:
-        response = client.addressvalidate_preview.create(files=files, list_name="python_list")
+        response = client.address_preview.create(files=files, list_name="python_list")
         _print_response("POST Preview (Sync)", response)
 
 

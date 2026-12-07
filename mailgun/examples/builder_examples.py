@@ -11,6 +11,9 @@ from mailgun.handlers.error_handler import DeliverabilityError
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+MESSAGES_TO: str = (
+    os.environ.get("MESSAGES_TO") or f"success@{os.environ.get('DOMAIN', 'example.com')}"
+)
 
 
 def send_standard_email_sync(api_key: str, domain: str) -> None:

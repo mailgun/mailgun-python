@@ -233,7 +233,7 @@ class TestSecurityGuardBoundaries:
         assert SecurityGuard.sanitize_timeout(300.0) == 300.0
         assert SecurityGuard.sanitize_timeout(0.001) == 0.001
         assert SecurityGuard.sanitize_timeout((5, 30)) == (5.0, 30.0)
-        assert SecurityGuard.sanitize_timeout(SimpleNamespace(connect=2, read=10)) == (2.0, 10.0)
+        assert SecurityGuard.sanitize_timeout(SimpleNamespace(connect=2, read=10)) == (2.0, 10.0)  # type: ignore[arg-type]
 
         with pytest.raises(ValueError, match="Infinite timeouts are forbidden"):
             SecurityGuard.sanitize_timeout(None)
@@ -250,9 +250,9 @@ class TestSecurityGuardBoundaries:
         with pytest.raises(ValueError, match="maximum allowed boundary of 300 seconds"):
             SecurityGuard.sanitize_timeout(300.01)
         with pytest.raises(ValueError, match=r"exactly two elements: \(connect, read\)"):
-            SecurityGuard.sanitize_timeout((1.0,))
+            SecurityGuard.sanitize_timeout((1.0,))  # type: ignore[arg-type]
         with pytest.raises(ValueError, match=r"exactly two elements: \(connect, read\)"):
-            SecurityGuard.sanitize_timeout((1.0, 2.0, 3.0))
+            SecurityGuard.sanitize_timeout((1.0, 2.0, 3.0))  # type: ignore[arg-type]
 
         for bad_type in (True, False, "10"):
             with pytest.raises(TypeError, match="Timeout must be a numeric value"):
@@ -333,7 +333,10 @@ class TestSecurityGuardBoundaries:
         assert SecurityGuard.sanitize_log_trace("ok\r\n\x00") == "ok___"
 
         link = tmp_path / "link.txt"
-        link.symlink_to(exact_25mb)
+        try:
+            link.symlink_to(exact_25mb)
+        except OSError as exc:
+            pytest.skip(f"Symlinks unavailable: {exc}")
         with pytest.raises(ValueError, match="CWE-59"):
             SecurityGuard.open_safe_file(link)
 

@@ -28,7 +28,6 @@ def TestOneInput(data: bytes) -> None:
     raw_text = fdp.ConsumeUnicodeNoSurrogates(128)
     retry_after_header = fdp.ConsumeUnicodeNoSurrogates(48)
     attempt = fdp.ConsumeIntInRange(0, 10)
-    fdp.PickValueInList([200, 429, 500, 502, 503, 504])
 
     try:
         parsed = mailgun_json.loads(raw_text)

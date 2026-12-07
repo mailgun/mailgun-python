@@ -3,10 +3,9 @@ import errno
 import logging
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
-import httpx2
 import pytest
 import requests
 
@@ -17,6 +16,13 @@ from mailgun.handlers.email_validation_handler import handle_address_validate
 from mailgun.handlers.error_handler import ApiError
 from mailgun.logger import get_logger
 from mailgun.security import SecurityGuard
+from tests.conftest import requires_httpx2
+
+
+if TYPE_CHECKING:
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 
 
 CORPUS_ROOT = Path("tests/fuzz/corpus")
@@ -110,6 +116,7 @@ class TestConfigRouter:
 
 
 class TestControlCharacters:
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_endpoint_rejects_control_characters(self) -> None:
         """Ensure the asynchronous client intercepts control characters injected
@@ -123,6 +130,7 @@ class TestControlCharacters:
         assert "CWE-20" in str(exc.value)
         assert "Forbidden control characters" in str(exc.value)
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_semantic_divergence_on_control_chars(self) -> None:
         r"""Regression test for Semantic Divergence between Sync and Async clients
@@ -194,6 +202,7 @@ class TestLoggerRegression:
 
 
 class TestPathTraversal:
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_client_rejects_tab_in_webhook_name(self) -> None:
         """Regression Test for Fuzzer Crash: Invalid non-printable ASCII character."""
@@ -224,6 +233,7 @@ class TestPathTraversal:
                 webhook_name=malicious_payload,
             )
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_regression_cve_22_unhandled_path_parameter(self) -> None:
         """Proves that dynamic path parameters (like list_id or ip)
@@ -238,6 +248,7 @@ class TestPathTraversal:
                 # The fuzzer did this dynamically via **kwargs
                 await client.ips.delete(ip=malicious_ip)
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_regression_tags_domain_sanitization(self) -> None:
         """Regression Test for Differential Fuzzer Crash:
@@ -521,6 +532,7 @@ class TestRedactionFuzzCrash032af5:
 
 
 class TestuzzCrash:
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_sync_async_parity_non_ascii_headers(
         self,
@@ -635,6 +647,7 @@ class TestuzzCrash:
         with pytest.raises(ValueError, match="CRLF injection detected"):
             SecurityGuard.sanitize_headers(headers_str)
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_endpoint_stream_handles_http_error_gracefully(
         self,

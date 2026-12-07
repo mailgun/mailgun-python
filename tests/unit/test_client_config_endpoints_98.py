@@ -8,10 +8,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import requests
 
@@ -22,6 +21,13 @@ from mailgun.endpoints import AsyncEndpoint, BaseEndpoint, Endpoint
 from mailgun.handlers.error_handler import ApiError
 from mailgun.testing import MockEndpoint, MockMailgunClient, MockResponse, _MockPingResult
 from mailgun.webhooks import WebhookVerificationError, parse_webhook_event
+from tests.conftest import requires_httpx2
+
+
+if TYPE_CHECKING:
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 
 
 pytest.importorskip("pydantic")
@@ -80,6 +86,7 @@ class TestClientAndConfig98:
             _ = client.nonexistent_route_xyz
         client.close()
 
+    @requires_httpx2
     def test_async_client_verify_ca_bundle_and_true_and_missing_httpx2(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -172,17 +179,19 @@ class TestBuildersEndpointsWebhooksTestingModels98:
         sample.write_bytes(b"abcdefghij")
 
         streamer = ChunkedStreamer(sample, safe_base_dir=tmp_path, chunk_size=4)
-        # Seek to 0 when file is already open closes & reopens
+        # Seek to 0 is lazy and leaves _file closed; seeking >0 opens _file
         assert streamer.seek(2) == 2
+        assert getattr(streamer, "_file", None) is not None
         assert streamer.seek(0) == 0
-        # Iterating when _file is already open
-        chunks = list(streamer)
-        assert b"".join(chunks) == b"abcdefghij"
+        assert getattr(streamer, "_file", None) is None
+        # Iterating when _file starts closed
+        assert b"".join(list(streamer)) == b"abcdefghij"
 
         # Async iteration when _file is already open
-        streamer.seek(0)
+        assert streamer.seek(2) == 2
+        assert getattr(streamer, "_file", None) is not None
         async_chunks = [c async for c in streamer]
-        assert b"".join(async_chunks) == b"abcdefghij"
+        assert b"".join(async_chunks) == b"cdefghij"
 
         # MailgunMessageBuilder add_option with bool and string, attach_file/attach_stream
         mb = (
@@ -303,6 +312,7 @@ class TestBuildersEndpointsWebhooksTestingModels98:
         mock_session.get.side_effect = [list_json_resp]
         assert list(ep.stream()) == []
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_endpoint_branches(self) -> None:
         # _client is None fallback uses temp_client, tuple timeout, UnsupportedProtocol, iter_pages errors

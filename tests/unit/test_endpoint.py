@@ -1,10 +1,9 @@
 import asyncio
 import io
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import requests  # pyright: ignore[reportMissingModuleSource]
 
@@ -12,7 +11,13 @@ from mailgun.client import BaseEndpoint, Endpoint
 from mailgun.config import RetryPolicy
 from mailgun.endpoints import AsyncEndpoint, build_path_from_keys
 from mailgun.handlers.error_handler import ApiError
-from tests.conftest import BASE_URL_V3, BASE_URL_V4
+from tests.conftest import BASE_URL_V3, BASE_URL_V4, requires_httpx2
+
+
+if TYPE_CHECKING:
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 
 
 class TestBaseEndpointBuildUrl:
@@ -95,6 +100,7 @@ class TestEndpointDryRun:
 
         assert any("DRY RUN: Intercepting" in record.message for record in caplog.records)
 
+    @requires_httpx2
     def test_async_api_call_dry_run_intercepts_request(self) -> None:
         """Ensure Async dry_run mode intercepts email messages and returns a mock response."""
         url = {"base": f"{BASE_URL_V3}/", "keys": ["messages"]}
@@ -120,6 +126,7 @@ class TestEndpointDryRun:
 
         asyncio.run(run_test())
 
+    @requires_httpx2
     def test_async_api_call_dry_run_standard_route(self) -> None:
         """Ensure standard async routes fallback to the generic JSON mock."""
         url = {"base": f"{BASE_URL_V3}/", "keys": ["domains"]}
@@ -236,6 +243,7 @@ class TestEndpointErrorHandling:
 
 
 class TestEndpointHTTPMethods:
+    @requires_httpx2
     def test_async_endpoint_put_delete_methods(self) -> None:
         """Coverage: endpoints.py (Lines 612->615, 716, 832, 949->952).
         Covers the direct method proxy functions for put and delete edge cases.
@@ -517,6 +525,7 @@ class TestEndpointRetryAndStreamPointers:
         assert stream1.tell() == 6
         assert stream2.tell() == 11
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_endpoint_retries_transient_error(self) -> None:
         url = {"base": "https://api.mailgun.net/v3/", "keys": ["messages"]}

@@ -11,10 +11,9 @@ import warnings
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import requests
 
@@ -29,6 +28,13 @@ from mailgun.security import (
     SecurityGuard,
     _create_tls_context,
 )
+from tests.conftest import requires_httpx2
+
+
+if TYPE_CHECKING:
+    import httpx2
+else:
+    from mailgun._httpx_compat import httpx as httpx2
 
 
 class _UnseekableStream:
@@ -80,11 +86,15 @@ class TestSecurityHardening:
         cache_clear = getattr(_create_tls_context, "cache_clear", None)
         if callable(cache_clear):
             cache_clear()
-        ctx1 = _create_tls_context()
-        ctx2 = _create_tls_context()
-        assert isinstance(ctx1, ssl.SSLContext)
-        assert ctx1 is ctx2
-        assert ctx1.minimum_version == ssl.TLSVersion.TLSv1_2
+        try:
+            ctx1 = _create_tls_context()
+            ctx2 = _create_tls_context()
+            assert isinstance(ctx1, ssl.SSLContext)
+            assert ctx1 is ctx2
+            assert ctx1.minimum_version == ssl.TLSVersion.TLSv1_2
+        finally:
+            if callable(cache_clear):
+                cache_clear()
 
     def test_secure_http_adapter_sets_keepalive_socket_options(self) -> None:
         adapter = SecureHTTPAdapter()
@@ -127,7 +137,10 @@ class TestSecurityHardening:
             assert handle.read() == b"hello-mailgun"
 
         link_file = tmp_path / "link.txt"
-        link_file.symlink_to(real_file)
+        try:
+            link_file.symlink_to(real_file)
+        except OSError as exc:
+            pytest.skip(f"Symlinks unavailable: {exc}")
         with pytest.raises(ValueError, match="CWE-59"):
             SecurityGuard.open_safe_file(link_file)
 
@@ -280,6 +293,7 @@ class TestClientHardening:
             assert healed._closed is False
             assert healed._session is not None
 
+    @requires_httpx2
     def test_async_client_disables_transport_retries_when_policy_retries_active(self) -> None:
         with (
             patch("mailgun.client.httpx2.AsyncHTTPTransport") as mock_transport,
@@ -346,6 +360,7 @@ class TestEndpointRetryAndStreamRewind:
         assert result is resp_503
         assert mock_session.post.call_count == 1
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_async_endpoint_rewinds_seekable_and_skips_unseekable_retry(self) -> None:
         mock_client = MagicMock(spec=httpx2.AsyncClient)
@@ -393,6 +408,7 @@ class TestEndpointRetryAndStreamRewind:
         assert res_unseekable.status_code == 503
         assert mock_client.request.call_count == 1
 
+    @requires_httpx2
     @pytest.mark.asyncio
     async def test_endpoint_and_async_endpoint_patch(self) -> None:
         sync_ep = Endpoint(

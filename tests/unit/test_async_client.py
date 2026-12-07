@@ -6,13 +6,15 @@ import warnings
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 
 from mailgun.client import AsyncClient, AsyncEndpoint, Config, SecurityGuard
 from mailgun.endpoints import Endpoint
 from mailgun.handlers.error_handler import ApiError
 from tests.conftest import BASE_URL_V3, BASE_URL_V4
+
+
+httpx2 = pytest.importorskip("httpx2")
 
 
 class TestAsyncClient:

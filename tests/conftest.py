@@ -7,6 +7,14 @@ from urllib.parse import urlparse
 
 import pytest
 
+from mailgun._httpx_compat import HAS_HTTPX2
+
+
+requires_httpx2 = pytest.mark.skipif(
+    not HAS_HTTPX2,
+    reason="requires mailgun[async] (httpx2)",
+)
+
 
 if importlib.util.find_spec("pytest_asyncio") is None:
 

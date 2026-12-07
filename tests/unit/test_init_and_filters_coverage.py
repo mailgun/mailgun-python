@@ -187,6 +187,7 @@ class TestRedactingFilterEdgeBranches:
         )
         assert rf.filter(rec) is True
         assert rec.msg == f"Authorization: Bearer [REDACTED_JWT]. Key=[REDACTED] id={sample_uuid}"
+        assert rf._redact_str(f"token={jwt}") == "token=[REDACTED_JWT]"
 
         class _ExplodingModel:
             def model_dump(self) -> dict[str, Any]:

@@ -6,11 +6,12 @@ from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-import httpx2
 import pytest
 import requests  # pyright: ignore[reportMissingModuleSource]
 import responses
 
+from mailgun._httpx_compat import HAS_HTTPX2
+from mailgun._httpx_compat import httpx as httpx2
 from mailgun.client import AsyncClient, Client
 
 
@@ -98,13 +99,15 @@ def test_sync_client_concurrent_throughput(
 # ------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(not HAS_HTTPX2, reason="requires mailgun[async] (httpx2)")
 def test_async_client_concurrent_throughput(benchmark: Any) -> None:
     """Measures how fast the AsyncClient can dispatch concurrent requests.
     This proves that httpx2.Limits(max_connections=100) prevents asyncio bottlenecks.
     """
+    assert httpx2 is not None
     BATCH_SIZE = 50
 
-    async def mock_handler(request: httpx2.Request) -> httpx2.Response:
+    async def mock_handler(_request: Any) -> Any:
         return httpx2.Response(200, json={"id": "<test-id>", "message": "Queued."})
 
     mock_transport = httpx2.MockTransport(mock_handler)
@@ -148,7 +151,7 @@ def test_async_client_concurrent_throughput(benchmark: Any) -> None:
         setattr(client, "_httpx_client", new_httpx_client)
     # -------------------------------
 
-    async def send_one_email(i: int) -> httpx2.Response:
+    async def send_one_email(i: int) -> Any:
         return await client.messages.create(
             domain="test.com",
             data={
@@ -185,20 +188,26 @@ def test_async_client_concurrent_throughput(benchmark: Any) -> None:
 def test_memory_footprint_leak_prevention() -> None:
     """Proves that processing large requests doesn't bloat the RSS memory footprint."""
     client = Client(auth=("api", "key"))
+    try:
+        tracemalloc.start()
+        snapshot_before = tracemalloc.take_snapshot()
 
-    tracemalloc.start()
-    snapshot_before = tracemalloc.take_snapshot()
+        for _ in range(5000):
+            _ = client.messages
 
-    for i in range(5000):
-        _ = client.messages
+        snapshot_after = tracemalloc.take_snapshot()
+        tracemalloc.stop()
 
-    snapshot_after = tracemalloc.take_snapshot()
-    tracemalloc.stop()
+        stats = snapshot_after.compare_to(snapshot_before, "lineno")
+        total_diff_kb = sum(stat.size_diff for stat in stats) / 1024
 
-    stats = snapshot_after.compare_to(snapshot_before, "lineno")
-    total_diff_kb = sum(stat.size_diff for stat in stats) / 1024
+        print(f"\nMemory Delta after 5,000 operations: {total_diff_kb:.2f} KB")
 
-    print(f"\nMemory Delta after 5,000 operations: {total_diff_kb:.2f} KB")
-
-    # Guardrail to ensure slots prevent dynamic hash table memory bloat
-    assert total_diff_kb < 100.0, f"Memory leak detected! Footprint grew by {total_diff_kb:.2f} KB"
+        # Guardrail to ensure slots prevent dynamic hash table memory bloat
+        assert total_diff_kb < 100.0, (
+            f"Memory leak detected! Footprint grew by {total_diff_kb:.2f} KB"
+        )
+    finally:
+        if tracemalloc.is_tracing():
+            tracemalloc.stop()
+        client.close()

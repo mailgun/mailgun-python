@@ -180,3 +180,12 @@ def test_dropin_client_kwargs_config_and_response_properties() -> None:
     err_resp = MockResponse(status_code=500)
     assert err_resp.ok is False
     assert err_resp.is_success is False
+
+    authed = MockMailgunClient(auth=("api", "super-secret-key"))
+    assert "super-secret-key" not in repr(authed)
+    assert authed.messages.create(domain="example.com", data={"to": "a@b.com"}).ok is True
+    assert len(authed.sent_requests) == 1
+    authed.reset()
+    assert authed.sent_requests == []
+    assert authed.queued_responses == []
+    assert authed.route_responses == {}

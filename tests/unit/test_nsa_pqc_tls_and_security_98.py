@@ -92,14 +92,18 @@ class TestNSAPQCTLSAndCertVerify:
         cache_clear = getattr(_create_tls_context, "cache_clear", None)
         if callable(cache_clear):
             cache_clear()
-        monkeypatch.setenv("MAILGUN_TLS_STRICT_PQC", "1")
-        ctx = SecurityGuard.create_tls_context()
-        assert isinstance(ctx, ssl.SSLContext)
-        assert ctx.minimum_version == ssl.TLSVersion.TLSv1_2
+        try:
+            monkeypatch.setenv("MAILGUN_TLS_STRICT_PQC", "1")
+            ctx = SecurityGuard.create_tls_context()
+            assert isinstance(ctx, ssl.SSLContext)
+            assert ctx.minimum_version == ssl.TLSVersion.TLSv1_2
 
-        ctx_explicit = SecurityGuard.create_tls_context(allow_256bit_ecc=True)
-        assert ctx_explicit is not ctx
-        assert PREFERRED_TLS_GROUPS_STRICT[0] == "SecP384r1MLKEM1024"
+            ctx_explicit = SecurityGuard.create_tls_context(allow_256bit_ecc=True)
+            assert ctx_explicit is not ctx
+            assert PREFERRED_TLS_GROUPS_STRICT[0] == "SecP384r1MLKEM1024"
+        finally:
+            if callable(cache_clear):
+                cache_clear()
 
     def test_default_socket_options_and_op_no_compression_absent(
         self, monkeypatch: pytest.MonkeyPatch

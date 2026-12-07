@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import importlib.util
 import sys
 from typing import Any
 
@@ -68,5 +69,6 @@ class TestHttpxCompatCoverage:
                 sys.modules["httpx2"] = saved_httpx2
             importlib.reload(httpx_compat)
 
-        assert httpx_compat.HAS_HTTPX2 is True
-        assert httpx_compat.httpx is not None
+        expected_has_httpx2 = importlib.util.find_spec("httpx2") is not None
+        assert httpx_compat.HAS_HTTPX2 is expected_has_httpx2
+        assert (httpx_compat.httpx is not None) is expected_has_httpx2
