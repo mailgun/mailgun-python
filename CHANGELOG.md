@@ -4,7 +4,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
-## [1.11.0] - Unreleased
+## [1.11.0] - 2026-12-08
 
 ### Added
 
@@ -31,6 +31,12 @@ We [keep a changelog.](http://keepachangelog.com/)
 - **Optional `httpx2` Transport:** Sync `Client` now works with `requests` alone; `AsyncClient` / `AsyncEndpoint` raise an actionable `ImportError` recommending `pip install "mailgun[async]"` only when instantiated without `httpx2`.
 - **Routing & Handler Fixes:** Fixed `_get_cached_route_data` longest-prefix matching for multi-word underscore routes (`preview_v2_*`, `reputationanalytics_v2_*`, `ip_pools_*`, `dynamic_pools_*`, `ip_warmups_*`, `ip_whitelist_*`, `maverick_score_*`), `bounce_classification` JSON `Content-Type` headers, `address` validation dispatch through `handle_address_validate`, `domains` `v2` (`x509`) resolution, and `handle_ips` / `handle_ippools` URL segment ordering.
 - **Security & Example Hygiene:** Replaced silent `except Exception: pass` blocks in `mailgun/filters.py` and added explicit `timeout=30` bounds to `openssl` subprocess calls in `mailgun/examples/`.
+
+### Pull Requests Merged
+
+- PR #74: build(deps): Bump the minor-and-patch group with 3 updates.
+- PR #78: Feat/v1.11.0.
+- PR #83: Release 1.11.0.
 
 ## [1.10.0] - 2026-10-21
 
