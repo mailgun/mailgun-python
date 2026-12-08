@@ -2,10 +2,12 @@
 {% set project = pyproject['project'] %}
 
 {% set name = project['name'] %}
+{% set pretend_ver = environ.get('SETUPTOOLS_SCM_PRETEND_VERSION', '').lstrip('v') %}
+{% set git_tag = environ.get('GIT_DESCRIBE_TAG', '').lstrip('v') if environ.get('GIT_DESCRIBE_NUMBER', '0') == '0' else '' %}
 {% set version_match = load_file_regex(
   load_file=name.replace('-', '_') + "/_version.py",
   regex_pattern='__version__ = "(.+)"') %}
-{% set version = version_match[1] %}
+{% set version = pretend_ver or git_tag or version_match[1] %}
 
 package:
   name: {{ name|lower }}
@@ -17,7 +19,11 @@ source:
 build:
   number: 0
   skip: True  # [py<311]
-  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
+  script_env:
+    - SETUPTOOLS_SCM_PRETEND_VERSION
+  script:
+    - SETUPTOOLS_SCM_PRETEND_VERSION={{ version }} {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv  # [unix]
+    - set SETUPTOOLS_SCM_PRETEND_VERSION={{ version }} && {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv  # [win]
 
 requirements:
   host:
@@ -29,26 +35,41 @@ requirements:
   run:
     - python
     - requests >=2.33.0
+  run_constrained:
+    - httpx2 >=2.7.0
+    - pydantic >=2.13.4
 
 test:
   imports:
     - mailgun
-    - mailgun.handlers
+    - mailgun.builders
+    - mailgun.client
+    - mailgun.endpoints
     - mailgun.examples
     - mailgun.ext
     - mailgun.ext.pydantic
+    - mailgun.handlers
+    - mailgun.security
     - mailgun.testing
     - mailgun.webhooks
   source_files:
+    - pyproject.toml
+    - scripts/
     - tests/
   requires:
+    - cryptography
+    - httpx2 >=2.7.0
+    - hypothesis
     - pip
-    - pytest
+    - pydantic >=2.13.4
+    - pytest >=9.0.3
     - pytest-asyncio
-    - pydantic
+    - pytest-benchmark
+    - pytest-cov >=5.0.0
+    - responses
   commands:
     - pip check
-    - pytest tests/unit/ -v
+    - python -m pytest tests/unit/ --ignore=tests/unit/test_stubs.py -v --no-cov -W ignore::pytest.PytestUnknownMarkWarning
 
 about:
   home: {{ project['urls']['Homepage'] }}
