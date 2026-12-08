@@ -43,6 +43,7 @@ def live_setup() -> Generator[tuple[Client, str, str, str, str], None, None]:
     client.close()
 
 
+@pytest.mark.xdist_group("live_meta")
 class TestLiveRoutingMeta:
     def test_intelligent_routing_to_mailgun_servers(
         self,

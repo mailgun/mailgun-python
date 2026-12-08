@@ -21,6 +21,7 @@ pytestmark = [
 ]
 
 
+@pytest.mark.xdist_group("live_webhooks")
 class CoverageIntegrationTests(unittest.TestCase):
     """Sync integration tests targeting missing coverage branches."""
 
@@ -125,6 +126,7 @@ class CoverageIntegrationTests(unittest.TestCase):
         self.assertIn("[REDACTED]", output)
 
 
+@pytest.mark.xdist_group("live_domains")
 class AsyncCoverageIntegrationTests(unittest.IsolatedAsyncioTestCase):
     """Async integration tests targeting missing coverage branches."""
 

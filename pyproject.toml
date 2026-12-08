@@ -126,11 +126,25 @@ urls."Repository" = "https://github.com/mailgun/mailgun-python"
 urls."Source" = "https://github.com/mailgun/mailgun-python"
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [
+  "mutants",
+  ".venv",
+  "venv",
+  "build",
+  "dist",
+  "htmlcov",
+  "logs",
+  ".benchmarks",
+  ".hypothesis",
+  "conda.recipe",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
   "network: marks live Mailgun API integration tests requiring APIKEY and DOMAIN",
   "property_heavy: heavy Hypothesis suites",
+  "xdist_group: group tests on the same pytest-xdist worker when loadgroup distribution is active",
 ]
 filterwarnings = [
   "ignore:Unknown config option. asyncio:pytest.PytestConfigWarning",

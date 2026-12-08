@@ -81,7 +81,7 @@ test_all() {
     # Example: ./manage.sh test_all
     # Example with flags: ./manage.sh test_all -vvv -s
     info "Running ALL tests (Unit + Integration)..."
-    pytest -n auto "${TEST_DIR}" "$@"
+    pytest -n auto --dist=loadgroup "${TEST_DIR}" "$@"
 }
 
 test_unit() {
@@ -249,13 +249,13 @@ perf_bench() {
     # Example: ./manage.sh perf_bench
     # Example compare: ./manage.sh perf_bench --benchmark-compare
     info "Running pytest-benchmark performance tests..."
-    pytest "${TEST_DIR}/unit/test_perf.py" "$@"
+    pytest "${TEST_DIR}/test_perf.py" "$@"
 }
 
 perf_profile() {
     # Example: ./manage.sh perf_profile
     info "Running cold-boot profiler (cProfile)..."
-    python "${TEST_DIR}/unit/test_boot.py"
+    python "${TEST_DIR}/test_boot.py"
 }
 
 # ==============================================================================

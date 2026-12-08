@@ -16,10 +16,21 @@ requires_httpx2 = pytest.mark.skipif(
 )
 
 
-if importlib.util.find_spec("pytest_asyncio") is None:
-
-    def pytest_configure(config: pytest.Config) -> None:
+def pytest_configure(config: pytest.Config) -> None:
+    if importlib.util.find_spec("pytest_asyncio") is None:
         config.addinivalue_line("markers", "asyncio: mark test as asynchronous.")
+    config.addinivalue_line(
+        "markers",
+        "xdist_group: group tests on the same pytest-xdist worker when loadgroup distribution is active.",
+    )
+    if (
+        getattr(config.option, "numprocesses", None)
+        and getattr(config.option, "dist", "load") == "load"
+    ):
+        config.option.dist = "loadgroup"
+
+
+if importlib.util.find_spec("pytest_asyncio") is None:
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:

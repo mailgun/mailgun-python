@@ -33,6 +33,7 @@ pytestmark = [
 # ============================================================================
 
 
+@pytest.mark.xdist_group("live_messages")
 class AsyncMessagesTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Messages API using AsyncClient."""
 
@@ -120,6 +121,7 @@ class AsyncMessagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json_response.get("message"), "Queued. Thank you.")
 
 
+@pytest.mark.xdist_group("live_domains")
 class AsyncDomainTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Domain API using AsyncClient."""
 
@@ -211,10 +213,11 @@ class AsyncDomainTests(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.order(2)
     async def test_put_domain_creds(self) -> None:
-        await self.client.domains_credentials.create(
+        create_req = await self.client.domains_credentials.create(
             domain=self.domain,
             data=self.post_domain_creds,
         )
+        self.assertIn(create_req.status_code, (200, 400))
         request = await self.client.domains_credentials.put(
             domain=self.domain,
             data=self.put_domain_creds,
@@ -382,18 +385,33 @@ class AsyncDomainTests(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.order(7)
     async def test_delete_domain_creds(self) -> None:
+        del_login = "alice_bob_del_async"
+        cred_data = {
+            "login": f"{del_login}@{self.domain}",
+            "password": self.post_domain_creds["password"],
+        }
         await self.client.domains_credentials.create(
             domain=self.domain,
-            data=self.post_domain_creds,
+            data=cred_data,
         )
         request = await self.client.domains_credentials.delete(
             domain=self.domain,
-            login=f"alice_bob@{self.domain}",  # Explicitly append the domain here
+            login=f"{del_login}@{self.domain}",  # Explicitly append the domain here
         )
+        if request.status_code == 404:
+            await asyncio.sleep(0.5)
+            await self.client.domains_credentials.create(
+                domain=self.domain,
+                data=cred_data,
+            )
+            request = await self.client.domains_credentials.delete(
+                domain=self.domain,
+                login=f"{del_login}@{self.domain}",  # Explicitly append the domain here
+            )
 
         self.assertEqual(request.status_code, 200)
 
-    @pytest.mark.order(7)
+    @pytest.mark.order(8)
     async def test_delete_all_domain_credentials(self) -> None:
         await self.client.domains_credentials.create(
             domain=self.domain,
@@ -403,7 +421,7 @@ class AsyncDomainTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.status_code, 200)
         self.assertIn(request.json()["message"], "All domain credentials have been deleted")
 
-    @pytest.mark.order(8)
+    @pytest.mark.order(9)
     async def test_delete_domain(self) -> None:
         await self.client.domains.create(data=self.post_domain_data)
         request = await self.client.domains.delete(domain=self.test_domain)
@@ -417,6 +435,7 @@ class AsyncDomainTests(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.skip(
     "Dedicated IPs should be enabled for the domain, see https://app.mailgun.com/settings/dedicated-ips",
 )
+@pytest.mark.xdist_group("live_ips")
 class AsyncIpTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun IP API using AsyncClient."""
 
@@ -465,6 +484,7 @@ class AsyncIpTests(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.skip(
     "This feature can be disabled for an account, see https://app.mailgun.com/settings/ip-pools",
 )
+@pytest.mark.xdist_group("live_ips")
 class AsyncIpPoolsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun IP POOLS API using AsyncClient."""
 
@@ -535,6 +555,7 @@ class AsyncIpPoolsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("started", req_del.json()["message"])
 
 
+@pytest.mark.xdist_group("live_events")
 class AsyncEventsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Events API using AsyncClient."""
 
@@ -564,6 +585,7 @@ class AsyncEventsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(req.status_code, 200)
 
 
+@pytest.mark.xdist_group("live_tags")
 class AsyncTagsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Tags API using AsyncClient."""
 
@@ -633,6 +655,7 @@ class AsyncTagsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class AsyncBouncesTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Bounces API using AsyncClient."""
 
@@ -707,6 +730,7 @@ class AsyncBouncesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class AsyncUnsubscribesTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Unsubscribes API using AsyncClient."""
 
@@ -783,6 +807,7 @@ class AsyncUnsubscribesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class AsyncComplaintsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Complaints API using AsyncClient."""
 
@@ -864,6 +889,7 @@ class AsyncComplaintsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class AsyncWhiteListTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun WhiteList API using AsyncClient."""
 
@@ -920,6 +946,7 @@ class AsyncWhiteListTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_routes")
 class AsyncRoutesTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Routes API using AsyncClient."""
 
@@ -1061,6 +1088,7 @@ class AsyncRoutesTests(unittest.IsolatedAsyncioTestCase):
         [self.assertIn(key, expected_keys) for key in req.json()["route"]]  # type: ignore[func-returns-value]
 
 
+@pytest.mark.xdist_group("live_webhooks")
 class AsyncWebhooksTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Webhooks API using AsyncClient."""
 
@@ -1123,6 +1151,7 @@ class AsyncWebhooksTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_mailinglists")
 class AsyncMailingListsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Mailing Lists API using AsyncClient."""
 
@@ -1351,7 +1380,7 @@ class AsyncMailingListsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("list", req.json())
 
 
-@pytest.mark.xdist_group(name="templates_async")
+@pytest.mark.xdist_group("live_templates")
 class AsyncTemplatesTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Templates API using AsyncClient."""
 
@@ -1595,6 +1624,7 @@ class AsyncTemplatesTests(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.skip(
     "Email Validation is only available through Mailgun paid plans, see https://www.mailgun.com/pricing/",
 )
+@pytest.mark.xdist_group("live_validations")
 class AsyncEmailValidationTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Email Validation API using AsyncClient."""
 
@@ -1644,6 +1674,7 @@ class AsyncEmailValidationTests(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.skip(
     "Inbox Placement is only available through Mailgun Optimize plans, see https://help.mailgun.com/hc/en-us/articles/360034702773-Inbox-Placement",
 )
+@pytest.mark.xdist_group("live_inbox_placement")
 class AsyncInboxPlacementTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Inbox Placement API using AsyncClient."""
 
@@ -1741,6 +1772,7 @@ class AsyncInboxPlacementTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("status", req.json())
 
 
+@pytest.mark.xdist_group("live_metrics")
 class AsyncMetricsTest(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Metrics API using AsyncClient."""
 
@@ -1945,6 +1977,7 @@ class AsyncMetricsTest(unittest.IsolatedAsyncioTestCase):
             await self.client.analyticsusagemetrics.get(filters={"limit": "0", "skip": "0"})
 
 
+@pytest.mark.xdist_group("live_logs")
 class AsyncLogsTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Logs API using AsyncClient."""
 
@@ -2054,6 +2087,7 @@ class AsyncLogsTests(unittest.IsolatedAsyncioTestCase):
             await self.client.analyticslogs.get(filters={"limit": "0", "skip": "0"})
 
 
+@pytest.mark.xdist_group("live_tags")
 class AsyncTagsNewTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun new Tags API using AsyncClient."""
 
@@ -2194,6 +2228,7 @@ class AsyncTagsNewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("not found", req.json()["error"])
 
 
+@pytest.mark.xdist_group("live_users")
 class AsyncUsersTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Users API using AsyncClient."""
 
@@ -2343,6 +2378,7 @@ class AsyncUsersTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(req2.status_code, 404)
 
 
+@pytest.mark.xdist_group("live_keys")
 class AsyncKeysTests(unittest.IsolatedAsyncioTestCase):
     """Async tests for Mailgun Users API using AsyncClient."""
 
@@ -2453,6 +2489,7 @@ class AsyncKeysTests(unittest.IsolatedAsyncioTestCase):
         await self.client.keys_public.create()
 
 
+@pytest.mark.xdist_group("live_paid")
 class AsyncNewIntegrationPaidTierTests(unittest.IsolatedAsyncioTestCase):
     """Final production integration tests for advanced/paid endpoints (Asynchronous)."""
 

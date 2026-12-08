@@ -29,6 +29,7 @@ pytestmark = [
 ]
 
 
+@pytest.mark.xdist_group("live_messages")
 class MessagesTests(unittest.TestCase):
     """Tests for Mailgun Messages API.
 
@@ -106,6 +107,7 @@ class MessagesTests(unittest.TestCase):
             self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_domains")
 class DomainTests(unittest.TestCase):
     """Tests for Mailgun Domain API.
 
@@ -217,10 +219,11 @@ class DomainTests(unittest.TestCase):
 
     @pytest.mark.order(3)
     def test_put_domain_creds(self) -> None:
-        self.client.domains_credentials.create(
+        create_req = self.client.domains_credentials.create(
             domain=self.domain,
             data=self.post_domain_creds,
         )
+        self.assertIn(create_req.status_code, (200, 400))
         request = self.client.domains_credentials.put(
             domain=self.domain,
             data=self.put_domain_creds,
@@ -524,7 +527,7 @@ class DomainTests(unittest.TestCase):
 
     # TODO: Solve the issue:
     # {'message': 'domain key not found'}
-    @pytest.mark.order(8)
+    @pytest.mark.order(9)
     @pytest.mark.xfail
     def test_delete_dkim_keys(self) -> None:
         """Test to delete a domain key: happy path with valid data."""
@@ -579,19 +582,34 @@ class DomainTests(unittest.TestCase):
 
     @pytest.mark.order(7)
     def test_delete_domain_creds(self) -> None:
+        del_login = "alice_bob_del_sync"
+        cred_data = {
+            "login": f"{del_login}@{self.domain}",
+            "password": self.post_domain_creds["password"],
+        }
         self.client.domains_credentials.create(
             domain=self.domain,
-            data=self.post_domain_creds,
+            data=cred_data,
         )
         request = self.client.domains_credentials.delete(
             domain=self.domain,
-            login=f"alice_bob@{self.domain}",  # Explicitly append the domain
+            login=f"{del_login}@{self.domain}",  # Explicitly append the domain
         )
+        if request.status_code == 404:
+            time.sleep(0.5)
+            self.client.domains_credentials.create(
+                domain=self.domain,
+                data=cred_data,
+            )
+            request = self.client.domains_credentials.delete(
+                domain=self.domain,
+                login=f"{del_login}@{self.domain}",  # Explicitly append the domain
+            )
 
         self.assertEqual(request.status_code, 200)
 
     # If all credentials are deleted then test_update_simple_domain fails
-    @pytest.mark.order(7)
+    @pytest.mark.order(8)
     def test_delete_all_domain_credentials(self) -> None:
         self.client.domains_credentials.create(
             domain=self.domain,
@@ -601,7 +619,7 @@ class DomainTests(unittest.TestCase):
         self.assertEqual(request.status_code, 200)
         self.assertIn(request.json()["message"], "All domain credentials have been deleted")
 
-    @pytest.mark.order(8)
+    @pytest.mark.order(9)
     def test_delete_domain(self) -> None:
         self.client.domains.create(data=self.post_domain_data)
         request = self.client.domains.delete(domain=self.test_domain)
@@ -615,6 +633,7 @@ class DomainTests(unittest.TestCase):
 @pytest.mark.skip(
     "Dedicated IPs should be enabled for the domain, see https://app.mailgun.com/settings/dedicated-ips",
 )
+@pytest.mark.xdist_group("live_ips")
 class IpTests(unittest.TestCase):
     """Tests for Mailgun IP API.
 
@@ -666,6 +685,7 @@ class IpTests(unittest.TestCase):
 @pytest.mark.skip(
     "This feature can be disabled for an account, see https://app.mailgun.com/settings/ip-pools",
 )
+@pytest.mark.xdist_group("live_ips")
 class IpPoolsTests(unittest.TestCase):
     """Tests for Mailgun IP POOLS API.
 
@@ -739,6 +759,7 @@ class IpPoolsTests(unittest.TestCase):
         self.assertEqual("started", req_del.json()["message"])
 
 
+@pytest.mark.xdist_group("live_events")
 class EventsTests(unittest.TestCase):
     """Tests for Mailgun Events API.
 
@@ -771,6 +792,7 @@ class EventsTests(unittest.TestCase):
         self.assertEqual(req.status_code, 200)
 
 
+@pytest.mark.xdist_group("live_tags")
 class TagsTests(unittest.TestCase):
     """Tests for Mailgun Tags API.
 
@@ -843,6 +865,7 @@ class TagsTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class BouncesTests(unittest.TestCase):
     """Tests for Mailgun Bounces API.
 
@@ -927,6 +950,7 @@ class BouncesTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class UnsubscribesTests(unittest.TestCase):
     """Tests for Mailgun Unsubscribes API.
 
@@ -1012,6 +1036,7 @@ class UnsubscribesTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class ComplaintsTests(unittest.TestCase):
     """Tests for Mailgun Complaints API.
 
@@ -1102,6 +1127,7 @@ class ComplaintsTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_suppressions")
 class WhiteListTests(unittest.TestCase):
     """Tests for Mailgun WhiteList API.
 
@@ -1167,6 +1193,7 @@ class WhiteListTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_routes")
 class RoutesTests(unittest.TestCase):
     """Tests for Mailgun Routes API.
 
@@ -1311,6 +1338,7 @@ class RoutesTests(unittest.TestCase):
         [self.assertIn(key, expected_keys) for key in req.json()["route"]]  # type: ignore[func-returns-value]
 
 
+@pytest.mark.xdist_group("live_webhooks")
 class WebhooksTests(unittest.TestCase):
     """Tests for Mailgun Webhooks API.
 
@@ -1376,6 +1404,7 @@ class WebhooksTests(unittest.TestCase):
         self.assertIn("message", req.json())
 
 
+@pytest.mark.xdist_group("live_mailinglists")
 class MailingListsTests(unittest.TestCase):
     """Tests for Mailgun Mailing Lists API.
 
@@ -1609,7 +1638,7 @@ class MailingListsTests(unittest.TestCase):
         self.assertIn("list", req.json())
 
 
-@pytest.mark.xdist_group(name="templates_sync")
+@pytest.mark.xdist_group("live_templates")
 class TemplatesTests(unittest.TestCase):
     """Tests for Mailgun Templates API.
 
@@ -1854,6 +1883,7 @@ class TemplatesTests(unittest.TestCase):
 @pytest.mark.skip(
     "Email Validation is only available through Mailgun paid plans, see https://www.mailgun.com/pricing/",
 )
+@pytest.mark.xdist_group("live_validations")
 class EmailValidationTests(unittest.TestCase):
     """Tests for Mailgun Email Validation API.
 
@@ -1910,6 +1940,7 @@ class EmailValidationTests(unittest.TestCase):
 @pytest.mark.skip(
     "Inbox Placement is only available through Mailgun Optimize plans, see https://help.mailgun.com/hc/en-us/articles/360034702773-Inbox-Placement",
 )
+@pytest.mark.xdist_group("live_inbox_placement")
 class InboxPlacementTests(unittest.TestCase):
     """Tests for Mailgun Inbox Placement API.
 
@@ -2004,6 +2035,7 @@ class InboxPlacementTests(unittest.TestCase):
         self.assertIn("status", req.json())
 
 
+@pytest.mark.xdist_group("live_metrics")
 class MetricsTest(unittest.TestCase):
     """Tests for Mailgun Inbox Placement API, https://api.mailgun.net/v1/analytics/metrics.
 
@@ -2202,6 +2234,7 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(req.status_code, 404)
 
 
+@pytest.mark.xdist_group("live_logs")
 class LogsTests(unittest.TestCase):
     """Tests for Mailgun Inbox Placement API, https://api.mailgun.net/v1/analytics/logs.
 
@@ -2310,6 +2343,7 @@ class LogsTests(unittest.TestCase):
         self.assertEqual(req.status_code, 404)
 
 
+@pytest.mark.xdist_group("live_tags")
 class TagsNewTests(unittest.TestCase):
     """Tests for Mailgun new Tags API, https://api.mailgun.net/v1/analytics/tags.
 
@@ -2445,6 +2479,7 @@ class TagsNewTests(unittest.TestCase):
         self.assertIn("not found", req.json()["error"])
 
 
+@pytest.mark.xdist_group("live_metrics")
 class BounceClassificationTests(unittest.TestCase):
     """Tests for Mailgun Bounce Classification API, https://api.mailgun.net/v2/bounce-classification/metrics.
 
@@ -2578,6 +2613,7 @@ class BounceClassificationTests(unittest.TestCase):
             self.assertIn("start", req.json())
 
 
+@pytest.mark.xdist_group("live_users")
 class UsersTests(unittest.TestCase):
     """Tests for Mailgun Users API, https://api.mailgun.net/v5/users.
 
@@ -2725,6 +2761,7 @@ class UsersTests(unittest.TestCase):
                 self.assertEqual(req2.status_code, 404)
 
 
+@pytest.mark.xdist_group("live_keys")
 class KeysTests(unittest.TestCase):
     """Tests for Mailgun Keys API, https://api.mailgun.net/v1/keys.
 
@@ -2832,6 +2869,7 @@ class KeysTests(unittest.TestCase):
         self.client.keys_public.create()
 
 
+@pytest.mark.xdist_group("live_paid")
 class NewIntegrationPaidTierTests(unittest.TestCase):
     """Final production integration tests for advanced/paid endpoints."""
 
