@@ -33,7 +33,8 @@ _EXACT_ROUTES: ExactRouteType = {
     "dkim": ("v1", ("dkim", "keys")),
     "domainlist": ("v4", ("domainlist",)),
     "bounce_classification": ("v2", ("bounce-classification", "metrics")),
-    "users": ("v5", ("users", "me")),
+    "users": ("v5", ("users",)),
+    "users_me": ("v5", ("users", "me")),
     # Account level definitions
     "account_templates": ("v4", ("templates",)),
     "account_webhooks": ("v1", ("webhooks",)),

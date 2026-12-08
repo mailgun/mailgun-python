@@ -88,6 +88,8 @@ def test_sync_openapi_operation_contract(
     assert req.method == operation["method"]
     assert req.path.startswith("/v")
     assert len(req.path) > 3
+    if operation["route_key"] in {"users", "users_me"}:
+        assert req.path == operation["expected_path"]
     assert req.authorization == _EXPECTED_AUTH
     assert req.user_agent.startswith("mailgun-api-python/")
 
