@@ -27,6 +27,13 @@ class _BadSet(set[Any]):
         raise TypeError("set iter failed")
 
 
+class _UnconstructibleSet(set[Any]):
+    def __init__(self, iterable: Any = (), *, allow: bool = False) -> None:
+        if not allow:
+            raise RuntimeError("set init failed")
+        super().__init__(iterable)
+
+
 class _BadTuple(tuple[Any, ...]):
     __slots__ = ()
 
@@ -104,6 +111,19 @@ class TestRedactingFilterEdgeBranches:
         s = {"key-123"}
         res = rf._redact_set(s, 0)
         assert res is s
+
+    def test_redact_set_constructor_runtime_error_fallback(self) -> None:
+        rf = RedactingFilter()
+        s = _UnconstructibleSet(["plain_item"], allow=True)
+        res = rf._redact_set(s, 0)
+        assert res is s
+
+    def test_redact_plain_tuple_without_fields(self) -> None:
+        rf = RedactingFilter()
+        payload = ("secret_val", {"api_key": "key-secretval123"})  # pragma: allowlist secret
+        res = rf._redact_tuple(payload, 0)
+        assert type(res) is tuple
+        assert res == ("secret_val", {"api_key": "key-[REDACTED]"})  # pragma: allowlist secret
 
     def test_redact_namedtuple_validation_fallback(self) -> None:
         rf = RedactingFilter()

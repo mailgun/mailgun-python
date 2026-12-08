@@ -11,6 +11,7 @@ import pytest
 
 from mailgun.handlers.error_handler import ApiError
 from mailgun.webhooks import (
+    MAX_WEBHOOK_PAYLOAD_BYTES,
     WebhookVerificationError,
     parse_webhook_event,
     verify_webhook_payload,
@@ -156,9 +157,13 @@ def test_parse_webhook_event_raises_on_invalid_or_missing_event_data() -> None:
 
 def test_parse_webhook_event_rejects_oversized_and_nan_payloads() -> None:
     key = "webhook-key"
-    oversized = b"{" + b" " * (5 * 1024 * 1024 + 16) + b"}"
+    oversized = b"{" + b" " * (MAX_WEBHOOK_PAYLOAD_BYTES + 16) + b"}"
     with pytest.raises(WebhookVerificationError, match="maximum allowed size"):
         parse_webhook_event(oversized, key)
+
+    oversized_str = "a" * (MAX_WEBHOOK_PAYLOAD_BYTES + 1)
+    with pytest.raises(WebhookVerificationError, match="maximum allowed size"):
+        parse_webhook_event(oversized_str, key)
 
     with pytest.raises(WebhookVerificationError, match="not valid JSON"):
         parse_webhook_event('{"score": NaN}', key)

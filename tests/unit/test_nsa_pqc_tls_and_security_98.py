@@ -414,3 +414,51 @@ def test_round5_security_hardening_guards() -> None:
     custom_ca_ctx = ssl.create_default_context()
     adapter = SecureHTTPAdapter(ssl_context=custom_ca_ctx)
     assert adapter._ssl_context is custom_ca_ctx
+
+
+def test_security_guard_attachment_size_and_webhook_edge_branches(tmp_path: Path) -> None:
+    """Cover remaining path validation, file size, and webhook timestamp edge branches."""
+    # Empty path and control characters in validate_attachment_path (lines 804-805)
+    with pytest.raises(ValueError, match="control characters"):
+        SecurityGuard.validate_attachment_path("")
+    with pytest.raises(ValueError, match="control characters"):
+        SecurityGuard.validate_attachment_path("bad\x00file.txt")
+
+    # OSError during target_path resolution (lines 810-812)
+    with (
+        patch.object(Path, "resolve", side_effect=OSError("resolve boom")),
+        pytest.raises(ValueError, match="OS resolution error"),
+    ):
+        SecurityGuard.validate_attachment_path(tmp_path / "a.txt")
+
+    # OSError during safe_base_dir resolution (lines 821-823)
+    valid_file = tmp_path / "ok.txt"
+    valid_file.write_text("ok")
+    with (
+        patch.object(
+            Path,
+            "resolve",
+            side_effect=[valid_file, OSError("bad base")],
+        ),
+        pytest.raises(ValueError, match="Invalid safe_base_dir path"),
+    ):
+        SecurityGuard.validate_attachment_path(valid_file, safe_base_dir=tmp_path)
+
+    # Non-temp file without forbidden components returns resolved path (branch 859->864)
+    other_tmp = tmp_path / "other_tmp"
+    other_tmp.mkdir()
+    with patch("mailgun.security.tempfile.gettempdir", return_value=str(other_tmp)):
+        assert SecurityGuard.validate_attachment_path(valid_file) == valid_file.resolve()
+
+    # OSError during check_file_size stat/is_file (lines 881-883)
+    with (
+        patch.object(Path, "is_file", side_effect=OSError("stat boom")),
+        pytest.raises(ValueError, match="Invalid or inaccessible file path"),
+    ):
+        SecurityGuard.check_file_size(valid_file)
+
+    # Non-int/non-str timestamp (line 951) and oversized digit string ValueError (lines 972-973)
+    with pytest.raises(TypeError, match="valid integer"):
+        SecurityGuard.verify_webhook("secret-key", "tok", 123.45, "sig")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="valid integer"):
+        SecurityGuard.verify_webhook("secret-key", "tok", "1" * 5000, "sig")
