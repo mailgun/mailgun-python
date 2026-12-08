@@ -127,6 +127,7 @@ class MailgunAsyncStateMachine(RuleBasedStateMachine):
         try:
             self.loop.run_until_complete(_consume_stream())
         except (ApiError, ValueError, TypeError, KeyError, StopIteration):
+            # Expected stream/validation errors during stateful fuzzing are suppressed.
             pass
 
     @invariant()  # type: ignore[untyped-decorator]

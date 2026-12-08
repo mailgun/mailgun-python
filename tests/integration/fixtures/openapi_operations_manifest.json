@@ -1,0 +1,4528 @@
+{
+  "specs_dir": "release-docs-mailgun-python",
+  "unique_paths": 265,
+  "unique_operations": 411,
+  "operations": [
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/email/test",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "alerts_email_test",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/email/test"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/events",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "alerts_events",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/events"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "alerts_settings",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/settings"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/events",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "alerts_settings_events",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/settings/events"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/events/{id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "alerts_settings_events",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/alerts/settings/events/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/events/{id}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "alerts_settings_events",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/alerts/settings/events/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/slack",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "alerts_settings_slack",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/settings/slack"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/slack",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "alerts_settings_slack",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/settings/slack"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/settings/webhooks/signing_key",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "alerts_settings_webhooks_signing_key",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/settings/webhooks/signing_key"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/slack/channels",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "alerts_slack_channels",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/slack/channels"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/slack/channels/{id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "alerts_slack_channels",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/alerts/slack/channels/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/slack/oauth",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "alerts_slack_oauth",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/slack/oauth"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/slack/test",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "alerts_slack_test",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/slack/test"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/alerts/webhooks/test",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "alerts_webhooks_test",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/alerts/webhooks/test"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/logs",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "analytics_logs",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/logs"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/metrics",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "analytics_metrics",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/metrics"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/tags",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "analytics_tags",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/tags"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/tags",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "analytics_tags",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/tags"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/tags",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "analytics_tags",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/tags"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/tags/limits",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "analytics_tags_limits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/tags/limits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/analytics/usage/metrics",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "analytics_usage_metrics",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/analytics/usage/metrics"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dkim/keys",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "dkim_keys",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dkim/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dkim/keys",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dkim_keys",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dkim/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dkim/keys",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "dkim_keys",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dkim/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dkim_management/domains/{name}/rotate",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "dkim_management_rotation",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dkim_management/domains/sample-name/rotate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dkim_management/domains/{name}/rotation",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "dkim_management_rotation",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dkim_management/domains/sample-name/rotation"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/domains",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dmarc/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/domains/{domain}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_domains",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/dmarc/domains/example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/domains/{domain}/s/{source}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_domains_s",
+      "domain": "example.com",
+      "call_kwargs": {
+        "source": "sample-source"
+      },
+      "expected_path": "/v1/dmarc/domains/example.com/s/sample-source"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/domains/{domain}/s/{source}/h/{host}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_domains_s_h",
+      "domain": "example.com",
+      "call_kwargs": {
+        "source": "sample-source",
+        "host": "sample-host"
+      },
+      "expected_path": "/v1/dmarc/domains/example.com/s/sample-source/h/sample-host"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/domains/{domain}/s/{source}/h/{host}/ip/{ip}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_domains_s_h_ip",
+      "domain": "example.com",
+      "call_kwargs": {
+        "source": "sample-source",
+        "host": "sample-host",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v1/dmarc/domains/example.com/s/sample-source/h/sample-host/ip/1.2.3.4"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/records/{domain}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_records",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/dmarc/records/example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/referral",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "dmarc_referral",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dmarc/referral"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/dmarc/setup",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dmarc_setup",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dmarc/setup"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/domains",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dynamic_pools_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dynamic_pools/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/domains/{name}/history",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dynamic_pools_domains_history",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dynamic_pools/domains/sample-name/history"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/domains/{name}/override",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "dynamic_pools_domains_override",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dynamic_pools/domains/sample-name/override"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/domains/{name}/override",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "dynamic_pools_domains_override",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dynamic_pools/domains/sample-name/override"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/domains/{name}/preview",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dynamic_pools_domains_preview",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/dynamic_pools/domains/sample-name/preview"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/dynamic_pools/history",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "dynamic_pools_history",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/dynamic_pools/history"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/domains",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inboxready_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/domains",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inboxready_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/domains",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inboxready_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/domains/verify",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "inboxready_domains_verify",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/domains/verify"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/ip_addresses",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inboxready_ip_addresses",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/ip_addresses"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/ip_addresses",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inboxready_ip_addresses",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inboxready/ip_addresses"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/ip_addresses/{ip}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inboxready_ip_addresses",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v1/inboxready/ip_addresses/1.2.3.4"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/ip_addresses/{ip}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inboxready_ip_addresses",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v1/inboxready/ip_addresses/1.2.3.4"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/inboxready/ip_addresses/{ip}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "inboxready_ip_addresses",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v1/inboxready/ip_addresses/1.2.3.4"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/accessibility",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_accessibility",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/accessibility"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/accessibility",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_accessibility",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/accessibility"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/accessibility/{id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inspect_accessibility",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/accessibility/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/accessibility/{id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_accessibility",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/accessibility/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_analyze",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/analyze"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_analyze",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/analyze"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/dictionary",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_analyze_dictionary",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/analyze/dictionary"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inspect_analyze",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_analyze",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_analyze",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}/resolve/{id}",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_analyze_resolve",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id",
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id/resolve/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}/versions",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_analyze_versions",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id/versions"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/analyze/{test_id}/versions/{version_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_analyze_versions",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id",
+        "version_id": "sample-version_id"
+      },
+      "expected_path": "/v1/inspect/analyze/sample-test_id/versions/sample-version_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_images",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/images"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/images"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/html-validate",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images_html_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/images/html-validate"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/upload",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images_upload",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/images/upload"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/{id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inspect_images",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/images/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/{id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_images",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/images/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/{id}/optimize",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images_optimize",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/images/sample-id/optimize"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/{id}/optimize/{image_id}",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images_optimize",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id",
+        "image_id": "sample-image_id"
+      },
+      "expected_path": "/v1/inspect/images/sample-id/optimize/sample-image_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/images/{id}/reprocess",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_images_reprocess",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/images/sample-id/reprocess"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_links",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/links"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_links",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/links"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links/html-validate",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_links_html_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/links/html-validate"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links/{id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inspect_links",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/links/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links/{id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_links",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/links/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links/{id}",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_links",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/links/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/links/{id}/csv",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_links_csv",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/inspect/links/sample-id/csv"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/spam",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_spam",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/spam"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/spam",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "inspect_spam",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/spam"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/spam/providers",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_spam_providers",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/inspect/spam/providers"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/spam/{spam_test_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "inspect_spam",
+      "domain": null,
+      "call_kwargs": {
+        "spam_test_id": "sample-spam_test_id"
+      },
+      "expected_path": "/v1/inspect/spam/sample-spam_test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/inspect/spam/{spam_test_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "inspect_spam",
+      "domain": null,
+      "call_kwargs": {
+        "spam_test_id": "sample-spam_test_id"
+      },
+      "expected_path": "/v1/inspect/spam/sample-spam_test_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/keys",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "keys",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/keys",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "keys",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/keys/public",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "keys_public",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/keys/public"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/keys/{key_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "keys",
+      "domain": null,
+      "call_kwargs": {
+        "key_id": "sample-key_id"
+      },
+      "expected_path": "/v1/keys/sample-key_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/maverick-score/grouped",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "maverick_score_grouped",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/maverick-score/grouped"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/maverick-score/total",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "maverick_score_total",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/maverick-score/total"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/domains",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/domains/events",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_domains_events",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/domains/events"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/domains/{domain}/blocklists",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_domains_blocklists",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/domains/example.com/blocklists"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/domains/{domain}/events",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_domains_events",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/domains/example.com/events"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/hbls",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "monitoring_hbls",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/hbls"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/hbls",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_hbls",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/hbls"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/hbls",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "monitoring_hbls",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/hbls"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/monitoring/hbls/events",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "monitoring_hbls_events",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/monitoring/hbls/events"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/address",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "preview_address",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/preview/address"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "preview_sharing",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/preview/sharing"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing/public/{id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_sharing_public",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v1/preview/sharing/public/sample-id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing/{test_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "preview_sharing",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/sharing/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing/{test_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_sharing",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/sharing/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing/{test_id}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "preview_sharing",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/sharing/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/sharing/{test_id}/rotate",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "preview_sharing_rotate",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/sharing/sample-test_id/rotate"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/preview/tests"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/preview/tests"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/clients",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests_clients",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/preview/tests/clients"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}/content",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests_content",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id/content"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}/content/{content}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests_content",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id",
+        "content": "sample-content"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id/content/sample-content"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}/results",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "preview_tests_results",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id/results"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v1/preview/tests/{test_id}/results/reprocess",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "preview_tests_results_reprocess",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v1/preview/tests/sample-test_id/results/reprocess"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/gpt/domains",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_gpt_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/gpt/domains"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/gpt/domains/{domain}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_gpt_domains",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/gpt/domains/example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/gpt/domains_list",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_gpt_domains_list",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/gpt/domains_list"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/gpt/domainsfbl",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_gpt_domainsfbl",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/gpt/domainsfbl"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/gpt/domainsfbl/{domain}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_gpt_domainsfbl",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/gpt/domainsfbl/example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/snds",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_snds",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/reputationanalytics/snds"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/reputationanalytics/snds/{ip}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "reputationanalytics_snds",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v1/reputationanalytics/snds/1.2.3.4"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/spamtraps",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "spamtraps",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/spamtraps"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/spamtraps/filters",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "spamtraps",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/spamtraps/filters"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v1/spamtraps/totals",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "spamtraps",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/spamtraps/totals"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/alerts/send",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "thresholds_alerts_send",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/thresholds/alerts/send"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/alerts/send",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "thresholds_alerts_send",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/thresholds/alerts/send"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/alerts/send/{name}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "thresholds_alerts_send",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/alerts/send/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/alerts/send/{name}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "thresholds_alerts_send",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/alerts/send/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/alerts/send/{name}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "thresholds_alerts_send",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/alerts/send/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/hits",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "thresholds_hits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/thresholds/hits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/limits",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/thresholds/limits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/limits",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/thresholds/limits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/limits/{name}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/limits/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/limits/{name}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/limits/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/thresholds/limits/{name}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v1/thresholds/limits/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks",
+      "method": "POST",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v1/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks/{webhook_id}",
+      "method": "DELETE",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {
+        "webhook_id": "sample-webhook_id"
+      },
+      "expected_path": "/v1/webhooks/sample-webhook_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks/{webhook_id}",
+      "method": "GET",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {
+        "webhook_id": "sample-webhook_id"
+      },
+      "expected_path": "/v1/webhooks/sample-webhook_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v1/webhooks/{webhook_id}",
+      "method": "PUT",
+      "version": "v1",
+      "route_key": "webhooks",
+      "domain": null,
+      "call_kwargs": {
+        "webhook_id": "sample-webhook_id"
+      },
+      "expected_path": "/v1/webhooks/sample-webhook_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/bounce-classification/metrics",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "bounce_classification",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/bounce-classification/metrics"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/ip_whitelist",
+      "method": "DELETE",
+      "version": "v2",
+      "route_key": "ip_whitelist",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/ip_whitelist"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/ip_whitelist",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "ip_whitelist",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/ip_whitelist"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/ip_whitelist",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "ip_whitelist",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/ip_whitelist"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/ip_whitelist",
+      "method": "PUT",
+      "version": "v2",
+      "route_key": "ip_whitelist",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/ip_whitelist"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/address",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "preview_address",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/preview/address"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/preview/tests"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/preview/tests"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}",
+      "method": "DELETE",
+      "version": "v2",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "preview_tests",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}/exports",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "preview_tests_exports",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id/exports"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}/exports",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "preview_tests_exports",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id/exports"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}/exports/{job_id}",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "preview_tests_exports",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id",
+        "job_id": "sample-job_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id/exports/sample-job_id"
+    },
+    {
+      "spec": "openapi-final (2).json",
+      "path_template": "/v2/preview/tests/{test_id}/results/{client_id}",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "preview_tests_results",
+      "domain": null,
+      "call_kwargs": {
+        "test_id": "sample-test_id",
+        "client_id": "sample-client_id"
+      },
+      "expected_path": "/v2/preview/tests/sample-test_id/results/sample-client_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v2/reputationanalytics/gpt/compliances",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "reputationanalytics_gpt_compliances",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/reputationanalytics/gpt/compliances"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v2/reputationanalytics/gpt/compliances/{domain}",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "reputationanalytics_gpt_compliances",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v2/reputationanalytics/gpt/compliances/example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v2/spamtraps",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "spamtraps",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/spamtraps"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits-primary",
+      "method": "DELETE",
+      "version": "v2",
+      "route_key": "thresholds_limits_primary",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits-primary"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits-primary",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "thresholds_limits_primary",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits-primary"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits-primary",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "thresholds_limits_primary",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits-primary"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits-primary",
+      "method": "PUT",
+      "version": "v2",
+      "route_key": "thresholds_limits_primary",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v2/thresholds/limits-primary"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits/{metric}",
+      "method": "DELETE",
+      "version": "v2",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "metric": "sample-metric"
+      },
+      "expected_path": "/v2/thresholds/limits/sample-metric"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits/{metric}",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "metric": "sample-metric"
+      },
+      "expected_path": "/v2/thresholds/limits/sample-metric"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/thresholds/limits/{metric}",
+      "method": "PUT",
+      "version": "v2",
+      "route_key": "thresholds_limits",
+      "domain": null,
+      "call_kwargs": {
+        "metric": "sample-metric"
+      },
+      "expected_path": "/v2/thresholds/limits/sample-metric"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/x509/{domain}",
+      "method": "POST",
+      "version": "v2",
+      "route_key": "x509",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v2/x509/example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/x509/{domain}",
+      "method": "PUT",
+      "version": "v2",
+      "route_key": "x509",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v2/x509/example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v2/x509/{domain}/status",
+      "method": "GET",
+      "version": "v2",
+      "route_key": "x509_status",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v2/x509/example.com/status"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/parse",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_parse",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/parse"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/parse",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "address_parse",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/parse"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/platform/threshold",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_platform_threshold",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/platform/threshold"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/private/parse",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_private_parse",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/private/parse"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/private/parse",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "address_private_parse",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/private/parse"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/private/validate",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_private_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/private/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/private/validate",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "address_private_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/private/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/public/threshold",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_public_threshold",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/public/threshold"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/validate",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "address_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/address/validate",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "address_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/address/validate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/all/dynamic_pools/enroll",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "domains_all_dynamic_pools_enroll",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/all/dynamic_pools/enroll"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/dynamic_pools/assignable",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_dynamic_pools_assignable",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/dynamic_pools/assignable"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/credentials",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_credentials",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/credentials"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/credentials",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_credentials",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/credentials"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/credentials",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "domains_credentials",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/credentials"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/credentials/{spec}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_credentials",
+      "domain": "example.com",
+      "call_kwargs": {
+        "spec": "sample-spec"
+      },
+      "expected_path": "/v3/domains/example.com/credentials/sample-spec"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/credentials/{spec}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_credentials",
+      "domain": "example.com",
+      "call_kwargs": {
+        "spec": "sample-spec"
+      },
+      "expected_path": "/v3/domains/example.com/credentials/sample-spec"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/messages/{storage_key}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_messages",
+      "domain": "example.com",
+      "call_kwargs": {
+        "storage_key": "sample-storage_key"
+      },
+      "expected_path": "/v3/domains/example.com/messages/sample-storage_key"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/messages/{storage_key}",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "domains_messages",
+      "domain": "example.com",
+      "call_kwargs": {
+        "storage_key": "sample-storage_key"
+      },
+      "expected_path": "/v3/domains/example.com/messages/sample-storage_key"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/webhooks/{webhook_name}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {
+        "webhook_name": "sample-webhook_name"
+      },
+      "expected_path": "/v3/domains/example.com/webhooks/sample-webhook_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/webhooks/{webhook_name}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {
+        "webhook_name": "sample-webhook_name"
+      },
+      "expected_path": "/v3/domains/example.com/webhooks/sample-webhook_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain_name}/webhooks/{webhook_name}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {
+        "webhook_name": "sample-webhook_name"
+      },
+      "expected_path": "/v3/domains/example.com/webhooks/sample-webhook_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/limits/tag",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_limits_tag",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/limits/tag"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/tag/countries",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_tag_countries",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/tag/countries"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/tag/devices",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_tag_devices",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/tag/devices"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/tag/providers",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_tag_providers",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/tag/providers"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/webhooks",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{domain}/webhooks",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/domains/example.com/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/dkim_authority",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_dkim_authority",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/dkim_authority"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/dkim_selector",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_dkim_selector",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/dkim_selector"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/dynamic_pools",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_dynamic_pools",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/dynamic_pools"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/dynamic_pools",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "domains_dynamic_pools",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/dynamic_pools"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/ips/{ip}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_ips",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/domains/sample-name/ips/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/pool/{ip}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "domains_pool",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/domains/sample-name/pool/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/sending_queues",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_sending_queues",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/sending_queues"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/tracking",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "domains_tracking",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/tracking"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/tracking/click",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_tracking_click",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/tracking/click"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/tracking/open",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_tracking_open",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/tracking/open"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/domains/{name}/tracking/unsubscribe",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "domains_tracking_unsubscribe",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/domains/sample-name/tracking/unsubscribe"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/dynamic_pools",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "dynamic_pools",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/dynamic_pools"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/dynamic_pools/all",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "dynamic_pools_all",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/dynamic_pools/all"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/dynamic_pools/all",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "dynamic_pools_all",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/dynamic_pools/all"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/dynamic_pools/{pool_name}",
+      "method": "PATCH",
+      "version": "v3",
+      "route_key": "dynamic_pools",
+      "domain": null,
+      "call_kwargs": {
+        "pool_name": "sample-pool_name"
+      },
+      "expected_path": "/v3/dynamic_pools/sample-pool_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/dynamic_pools/{pool_name}/{ip}",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "dynamic_pools",
+      "domain": null,
+      "call_kwargs": {
+        "pool_name": "sample-pool_name",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/dynamic_pools/sample-pool_name/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/forwards",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "forwards",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/forwards"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/forwards",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "forwards",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/forwards"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/forwards/{id}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "forwards",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/forwards/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/forwards/{id}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "forwards",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/forwards/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/forwards/{id}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "forwards",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/forwards/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ip_pools",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ip_pools"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ip_pools",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ip_pools"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "ip_pools",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ip_pools",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}",
+      "method": "PATCH",
+      "version": "v3",
+      "route_key": "ip_pools",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/delegate",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "ip_pools_delegate",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/delegate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/delegate",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "ip_pools_delegate",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/delegate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/domains",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ip_pools_domains",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/ips.json",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ip_pools_ips_json",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/ips.json"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/ips/{ip}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "ip_pools_ips",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/ips/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_pools/{pool_id}/ips/{ip}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "ip_pools_ips",
+      "domain": null,
+      "call_kwargs": {
+        "pool_id": "sample-pool_id",
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ip_pools/sample-pool_id/ips/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_warmups",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ip_warmups",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ip_warmups"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_warmups/{addr}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "ip_warmups",
+      "domain": null,
+      "call_kwargs": {
+        "addr": "1.2.3.4"
+      },
+      "expected_path": "/v3/ip_warmups/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_warmups/{addr}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ip_warmups",
+      "domain": null,
+      "call_kwargs": {
+        "addr": "1.2.3.4"
+      },
+      "expected_path": "/v3/ip_warmups/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ip_warmups/{addr}",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ip_warmups",
+      "domain": null,
+      "call_kwargs": {
+        "addr": "1.2.3.4"
+      },
+      "expected_path": "/v3/ip_warmups/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/account/settings",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips_account_settings",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/account/settings"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/account/settings",
+      "method": "PATCH",
+      "version": "v3",
+      "route_key": "ips_account_settings",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/account/settings"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/details/all",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips_details_all",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/details/all"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/domain/{name}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips_domain",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/ips/domain/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/domain/{name}",
+      "method": "PATCH",
+      "version": "v3",
+      "route_key": "ips_domain",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v3/ips/domain/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/request/new",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips_request_new",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/request/new"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/request/new",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ips_request_new",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/request/new"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/subaccounts",
+      "method": "PATCH",
+      "version": "v3",
+      "route_key": "ips_subaccounts",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/ips/subaccounts"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/{addr}/ip_band",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ips_ip_band",
+      "domain": null,
+      "call_kwargs": {
+        "addr": "1.2.3.4"
+      },
+      "expected_path": "/v3/ips/1.2.3.4/ip_band"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/{ip}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ips/1.2.3.4"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/{ip}/domains",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "ips_domains",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ips/1.2.3.4/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/{ip}/domains",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "ips_domains",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ips/1.2.3.4/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/ips/{ip}/domains",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "ips_domains",
+      "domain": null,
+      "call_kwargs": {
+        "ip": "1.2.3.4"
+      },
+      "expected_path": "/v3/ips/1.2.3.4/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/lists"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "lists",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/lists"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/pages",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists_pages",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/lists/pages"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "lists",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "lists",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists_members",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "lists_members",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members.csv",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "lists_members_csv",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members.csv"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members.json",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "lists_members_json",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members.json"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members/pages",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists_members_pages",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members/pages"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members/{member_address}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "lists_members",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com",
+        "member_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members/{member_address}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists_members",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com",
+        "member_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/lists/{list_address}/members/{member_address}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "lists_members",
+      "domain": null,
+      "call_kwargs": {
+        "list_address": "user@example.com",
+        "member_address": "user@example.com"
+      },
+      "expected_path": "/v3/lists/user@example.com/members/user@example.com"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/lists/{list_id}/validate",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "lists_validate",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v3/lists/sample-list_id/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/lists/{list_id}/validate",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "lists_validate",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v3/lists/sample-list_id/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v3/lists/{list_id}/validate",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "lists_validate",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v3/lists/sample-list_id/validate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "routes",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/routes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "routes",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/routes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes/match",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "routes_match",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/routes/match"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes/{id}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "routes",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/routes/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes/{id}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "routes",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/routes/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/routes/{id}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "routes",
+      "domain": null,
+      "call_kwargs": {
+        "id": "sample-id"
+      },
+      "expected_path": "/v3/routes/sample-id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/stats/filter",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats_filter",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/stats/filter"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/stats/total",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats_total",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/stats/total"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/stats/total/domains",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats_total_domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v3/stats/total/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/bounces"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/bounces"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/bounces"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces/import",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/bounces/import"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces/{address}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/bounces/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/bounces/{address}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "bounces",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/bounces/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/complaints"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/complaints"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/complaints"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints/import",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/complaints/import"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints/{address}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/complaints/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/complaints/{address}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "complaints",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/complaints/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/envelopes",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "envelopes",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/envelopes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/events",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "events",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/events"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/messages",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "messages",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/messages"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/messages.mime",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "mimemessage",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/messages.mime"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/copy",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/copy"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/rename/{new_template_name}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "new_template_name": "sample-new_template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/rename/sample-new_template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions/{version_name}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions/{version_name}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions/{version_name}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/templates/{template_name}/versions/{version_name}/copy/{new_version_name}",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "templates",
+      "domain": "example.com",
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name",
+        "new_version_name": "sample-new_version_name"
+      },
+      "expected_path": "/v3/example.com/templates/sample-template_name/versions/sample-version_name/copy/sample-new_version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/unsubscribes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/unsubscribes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/unsubscribes"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes/import",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/unsubscribes/import"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes/{address}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/unsubscribes/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/unsubscribes/{address}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "unsubscribes",
+      "domain": "example.com",
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v3/example.com/unsubscribes/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/whitelists"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/whitelists"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/whitelists"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists/import",
+      "method": "POST",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/whitelists/import"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists/{value}",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {
+        "value": "sample-value"
+      },
+      "expected_path": "/v3/example.com/whitelists/sample-value"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain_name}/whitelists/{value}",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "whitelists",
+      "domain": "example.com",
+      "call_kwargs": {
+        "value": "sample-value"
+      },
+      "expected_path": "/v3/example.com/whitelists/sample-value"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/aggregates/countries",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/aggregates/countries"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/aggregates/devices",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/aggregates/devices"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/aggregates/providers",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/aggregates/providers"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/stats/total",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "stats",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/stats/total"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tag",
+      "method": "DELETE",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tag"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tag",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tag"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tag",
+      "method": "PUT",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tag"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tag/stats",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tag/stats"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tag/stats/aggregates",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tag/stats/aggregates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v3/{domain}/tags",
+      "method": "GET",
+      "version": "v3",
+      "route_key": "tags",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v3/example.com/tags"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/address/validate"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/address/validate/bulk"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk",
+      "method": "OPTIONS",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/address/validate/bulk"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk/{list_id}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/bulk/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk/{list_id}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/bulk/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk/{list_id}",
+      "method": "OPTIONS",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/bulk/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/bulk/{list_id}",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "address_validate_bulk",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/bulk/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/jobs",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate_jobs",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/address/validate/jobs"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/preview",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate_preview",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/address/validate/preview"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/preview/{list_id}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "address_validate_preview",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/preview/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/preview/{list_id}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "address_validate_preview",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/preview/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/preview/{list_id}",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "address_validate_preview",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/preview/sample-list_id"
+    },
+    {
+      "spec": "openapi-validate-final (1).json",
+      "path_template": "/v4/address/validate/preview/{list_id}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "address_validate_preview",
+      "domain": null,
+      "call_kwargs": {
+        "list_id": "sample-list_id"
+      },
+      "expected_path": "/v4/address/validate/preview/sample-list_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "domains",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/domains"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{authority_name}/keys",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "domains_keys",
+      "domain": null,
+      "call_kwargs": {
+        "authority_name": "sample-authority_name"
+      },
+      "expected_path": "/v4/domains/sample-authority_name/keys"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{authority_name}/keys/{selector}/activate",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "domains_keys_activate",
+      "domain": null,
+      "call_kwargs": {
+        "authority_name": "sample-authority_name",
+        "selector": "sample-selector"
+      },
+      "expected_path": "/v4/domains/sample-authority_name/keys/sample-selector/activate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{authority_name}/keys/{selector}/deactivate",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "domains_keys_deactivate",
+      "domain": null,
+      "call_kwargs": {
+        "authority_name": "sample-authority_name",
+        "selector": "sample-selector"
+      },
+      "expected_path": "/v4/domains/sample-authority_name/keys/sample-selector/deactivate"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{domain}/webhooks",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v4/domains/example.com/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{domain}/webhooks",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v4/domains/example.com/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{domain}/webhooks",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "domains_webhooks",
+      "domain": "example.com",
+      "call_kwargs": {},
+      "expected_path": "/v4/domains/example.com/webhooks"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{name}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "domains",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v4/domains/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{name}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "domains",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v4/domains/sample-name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/domains/{name}/verify",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "domains_verify",
+      "domain": null,
+      "call_kwargs": {
+        "name": "sample-name"
+      },
+      "expected_path": "/v4/domains/sample-name/verify"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/providers",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_providers",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/providers"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_results",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/results"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results/_filters",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_results",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/results/_filters"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results/a",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_results_a",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/results/a"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results/a/{attribute}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_results_a",
+      "domain": null,
+      "call_kwargs": {
+        "attribute": "sample-attribute"
+      },
+      "expected_path": "/v4/inbox/results/a/sample-attribute"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results/{result_id}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "inbox_results",
+      "domain": null,
+      "call_kwargs": {
+        "result_id": "sample-result_id"
+      },
+      "expected_path": "/v4/inbox/results/sample-result_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/results/{result_id}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_results",
+      "domain": null,
+      "call_kwargs": {
+        "result_id": "sample-result_id"
+      },
+      "expected_path": "/v4/inbox/results/sample-result_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/seedlists"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/seedlists"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/_filters",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/seedlists/_filters"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/a",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_seedlists_a",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/seedlists/a"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/a/{attribute}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_seedlists_a",
+      "domain": null,
+      "call_kwargs": {
+        "attribute": "sample-attribute"
+      },
+      "expected_path": "/v4/inbox/seedlists/a/sample-attribute"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/{address}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v4/inbox/seedlists/user@example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/{address}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v4/inbox/seedlists/user@example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/seedlists/{address}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "inbox_seedlists",
+      "domain": null,
+      "call_kwargs": {
+        "address": "user@example.com"
+      },
+      "expected_path": "/v4/inbox/seedlists/user@example.com"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/sharing/public/{shareid}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_sharing_public",
+      "domain": null,
+      "call_kwargs": {
+        "shareid": "sample-shareid"
+      },
+      "expected_path": "/v4/inbox/sharing/public/sample-shareid"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/sharing/{result_id}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "inbox_sharing",
+      "domain": null,
+      "call_kwargs": {
+        "result_id": "sample-result_id"
+      },
+      "expected_path": "/v4/inbox/sharing/sample-result_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/sharing/{result_id}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "inbox_sharing",
+      "domain": null,
+      "call_kwargs": {
+        "result_id": "sample-result_id"
+      },
+      "expected_path": "/v4/inbox/sharing/sample-result_id"
+    },
+    {
+      "spec": "inboxready.json",
+      "path_template": "/v4/inbox/tests",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "inbox_tests",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/inbox/tests"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v4/templates"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "templates",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/copy",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "templates_copy",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/copy"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/rename/{new_template_name}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "templates_rename",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "new_template_name": "sample-new_template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/rename/sample-new_template_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "templates_versions",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions",
+      "method": "POST",
+      "version": "v4",
+      "route_key": "templates_versions",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions/{version_name}",
+      "method": "DELETE",
+      "version": "v4",
+      "route_key": "templates_versions",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions/{version_name}",
+      "method": "GET",
+      "version": "v4",
+      "route_key": "templates_versions",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions/{version_name}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "templates_versions",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions/sample-version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v4/templates/{template_name}/versions/{version_name}/copy/{new_version_name}",
+      "method": "PUT",
+      "version": "v4",
+      "route_key": "templates_versions_copy",
+      "domain": null,
+      "call_kwargs": {
+        "template_name": "sample-template_name",
+        "version_name": "sample-version_name",
+        "new_version_name": "sample-new_version_name"
+      },
+      "expected_path": "/v4/templates/sample-template_name/versions/sample-version_name/copy/sample-new_version_name"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/features",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_features",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/features"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/http_signing_key",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_http_signing_key",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/http_signing_key"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/http_signing_key",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "accounts_http_signing_key",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/http_signing_key"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/limit/custom/enable",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_limit_custom_enable",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/limit/custom/enable"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/limit/custom/monthly",
+      "method": "DELETE",
+      "version": "v5",
+      "route_key": "accounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/limit/custom/monthly",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/limit/custom/monthly",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/resend_activation_email",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "accounts_resend_activation_email",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/resend_activation_email"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts",
+      "method": "DELETE",
+      "version": "v5",
+      "route_key": "accounts_subaccounts",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/subaccounts"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_subaccounts",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/subaccounts"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "accounts_subaccounts",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/subaccounts"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/ip_pools/all",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_ip_pools_all",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/accounts/subaccounts/ip_pools/all"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccountId}/ip_pool",
+      "method": "DELETE",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_ip_pool",
+      "domain": null,
+      "call_kwargs": {
+        "subaccountId": "sample-subaccountId"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccountId/ip_pool"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccountId}/ip_pool",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_ip_pool",
+      "domain": null,
+      "call_kwargs": {
+        "subaccountId": "sample-subaccountId"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccountId/ip_pool"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_subaccounts",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/disable",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_disable",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/disable"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/enable",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_enable",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/enable"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/features",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_features",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/features"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/limit/custom/monthly",
+      "method": "DELETE",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/limit/custom/monthly",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/accounts/subaccounts/{subaccount_id}/limit/custom/monthly",
+      "method": "PUT",
+      "version": "v5",
+      "route_key": "accounts_subaccounts_limit_custom_monthly",
+      "domain": null,
+      "call_kwargs": {
+        "subaccount_id": "sample-subaccount_id"
+      },
+      "expected_path": "/v5/accounts/subaccounts/sample-subaccount_id/limit/custom/monthly"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/sandbox/auth_recipients",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "sandbox_auth_recipients",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/sandbox/auth_recipients"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/sandbox/auth_recipients",
+      "method": "POST",
+      "version": "v5",
+      "route_key": "sandbox_auth_recipients",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/sandbox/auth_recipients"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/sandbox/auth_recipients/{email}",
+      "method": "DELETE",
+      "version": "v5",
+      "route_key": "sandbox_auth_recipients",
+      "domain": null,
+      "call_kwargs": {
+        "email": "user@example.com"
+      },
+      "expected_path": "/v5/sandbox/auth_recipients/user@example.com"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/users",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "users",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/users"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/users/me",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "users_me",
+      "domain": null,
+      "call_kwargs": {},
+      "expected_path": "/v5/users/me"
+    },
+    {
+      "spec": "mailgun.json",
+      "path_template": "/v5/users/{user_id}",
+      "method": "GET",
+      "version": "v5",
+      "route_key": "users",
+      "domain": null,
+      "call_kwargs": {
+        "user_id": "sample-user_id"
+      },
+      "expected_path": "/v5/users/sample-user_id"
+    }
+  ]
+}

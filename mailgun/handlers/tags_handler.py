@@ -40,7 +40,7 @@ def handle_tags(
         f"{base_url}/{safe_domain}{final_keys}" if safe_domain else f"{base_url}{final_keys}"
     )
 
-    if "tag_name" in kwargs:
+    if kwargs.get("tag_name") is not None:
         safe_tag = SecurityGuard.sanitize_path_segment(kwargs["tag_name"])
         if "stats" in final_keys:
             keys_without_tags = url.get("keys", [])[1:]

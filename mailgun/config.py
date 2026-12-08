@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import math
 import random
 import sys
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from functools import lru_cache
 from types import MappingProxyType
@@ -49,32 +52,27 @@ def _get_cached_route_data(clean_key: str) -> dict[str, Any]:
         return {"version": version, "keys": tuple(route_keys)}
 
     route_parts = clean_key.split("_")
-
-    # Explicitly check for exact matches in PREFIX_ROUTES before splitting
-    if clean_key in routes.PREFIX_ROUTES:
-        version, suffix, key_override = routes.PREFIX_ROUTES[clean_key]
-        return {
-            "version": version,
-            "suffix": suffix,
-            "keys": (key_override or clean_key,),
-        }
+    if any(not part for part in route_parts):
+        available = sorted(list(routes.EXACT_ROUTES.keys()) + list(routes.PREFIX_ROUTES.keys()))
+        error_msg = f"Invalid API endpoint requested: {clean_key}. Available endpoints: {', '.join(available)}"
+        raise KeyError(error_msg)
 
     # Intercept domain endpoints BEFORE the prefix router swallows them!
     # This ensures Config._resolve_domains_route is triggered to apply DOMAIN_ALIASES.
     if route_parts[0] == "domains":
         return {"type": "domain", "parts": tuple(route_parts)}
 
-    # Fallback to prefix matching
-    if route_parts[0] in routes.PREFIX_ROUTES:
-        version, suffix, key_override = routes.PREFIX_ROUTES[route_parts[0]]
-        keys = list(route_parts)
-        if key_override:
-            keys[0] = key_override
-        return {
-            "version": version,
-            "suffix": suffix,
-            "keys": tuple(keys),
-        }
+    # Longest-prefix matching across underscore-delimited route segments
+    for idx in range(len(route_parts), 0, -1):
+        prefix = "_".join(route_parts[:idx])
+        if prefix in routes.PREFIX_ROUTES:
+            version, suffix, key_override = routes.PREFIX_ROUTES[prefix]
+            first_key = key_override or prefix
+            return {
+                "version": version,
+                "suffix": suffix,
+                "keys": (first_key, *route_parts[idx:]),
+            }
 
     # Explicitly reject typo'd endpoints and provide available options for DX
     available = sorted(list(routes.EXACT_ROUTES.keys()) + list(routes.PREFIX_ROUTES.keys()))
@@ -97,7 +95,15 @@ class APIVersion(StrEnum):
 class RetryPolicy:
     """Deterministic exponential backoff engine."""
 
-    __slots__ = ("base_delay", "max_delay", "max_retries", "respect_retry_after")
+    _MAX_RETRIES_CAP: Final[int] = 20
+
+    __slots__ = (
+        "base_delay",
+        "max_delay",
+        "max_retries",
+        "max_retry_after",
+        "respect_retry_after",
+    )
 
     def __init__(
         self,
@@ -106,19 +112,75 @@ class RetryPolicy:
         max_delay: float = 10.0,
         *,
         respect_retry_after: bool = True,
+        max_retry_after: float = 60.0,
     ) -> None:
         """Initialize the RetryPolicy engine.
 
         Args:
-            max_retries: The maximum number of retry attempts.
+            max_retries: The maximum number of retry attempts (0..20; >20 clamped to 20).
             base_delay: The base multiplier for exponential backoff in seconds.
             max_delay: The absolute maximum delay cap in seconds.
-            respect_retry_after: Whether to parse and respect 429 Retry-After headers.
+            respect_retry_after: Whether to parse and respect Retry-After headers.
+            max_retry_after: Maximum delay cap in seconds when honoring Retry-After.
+
+        Raises:
+            ValueError: If ``max_retries`` or ``max_retry_after`` is negative.
         """
+        if max_retries < 0:
+            msg = "max_retries must be non-negative."
+            raise ValueError(msg)
+        if not math.isfinite(base_delay) or base_delay < 0:
+            msg = "base_delay must be a finite non-negative number."
+            raise ValueError(msg)
+        if not math.isfinite(max_delay) or max_delay < 0:
+            msg = "max_delay must be a finite non-negative number."
+            raise ValueError(msg)
+        if not math.isfinite(max_retry_after) or max_retry_after < 0:
+            msg = "max_retry_after must be a finite non-negative number."
+            raise ValueError(msg)
+        max_retries = min(max_retries, self._MAX_RETRIES_CAP)
+
         self.max_retries: Final = max_retries
-        self.base_delay: Final = base_delay
-        self.max_delay: Final = max_delay
+        self.base_delay: Final = float(base_delay)
+        self.max_delay: Final = float(max_delay)
         self.respect_retry_after: Final = respect_retry_after
+        self.max_retry_after: Final = float(max_retry_after)
+
+    def parse_retry_after(self, header_value: str | None) -> float | None:
+        """Parse a numeric or HTTP-date ``Retry-After`` header, clamped to ``[0, max_retry_after]``.
+
+        Args:
+            header_value: Raw ``Retry-After`` header string, or None.
+
+        Returns:
+            Clamped delay in seconds, or None if missing or unparsable.
+        """
+        if header_value is None:
+            return None
+        raw = str(header_value).strip()
+        if not raw:
+            return None
+
+        try:
+            seconds = float(raw)
+        except ValueError:
+            # Non-numeric Retry-After value; continue to HTTP-date parsing
+            pass
+        else:
+            if math.isnan(seconds) or math.isinf(seconds):
+                return None
+            return min(max(0.0, seconds), self.max_retry_after)
+
+        try:
+            dt = parsedate_to_datetime(raw)
+        except (TypeError, ValueError, OverflowError, IndexError):
+            return None
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        delta = (dt - datetime.now(UTC)).total_seconds()
+        return min(max(0.0, delta), self.max_retry_after)
 
     def calculate_delay(self, attempt: int) -> float:
         """Calculates exponential backoff with random jitter to prevent collisions.
@@ -139,7 +201,7 @@ class Config:
     Using a data-driven routing approach.
     """
 
-    __slots__ = ("_baked_urls", "api_url", "dry_run", "ex_handler", "retry_policy")
+    __slots__ = ("_baked_urls", "api_url", "dry_run", "ex_handler", "retry_policy", "user_agent")
 
     DEFAULT_API_URL: Final[str] = "https://api.mailgun.net"
     USER_AGENT: Final[str] = f"mailgun-api-python/{__version__}"
@@ -154,16 +216,21 @@ class Config:
     _DOMAINS_RESOURCE: Final[str] = "domains"
 
     # Mapping[str, Any] is used because the values in routes vary in structure
-    _EXACT_ROUTES: Final[Mapping[str, Any]] = MappingProxyType(routes.EXACT_ROUTES)
-    _PREFIX_ROUTES: Final[Mapping[str, Any]] = MappingProxyType(routes.PREFIX_ROUTES)
-    _DOMAIN_ALIASES: Final[Mapping[str, str]] = MappingProxyType(routes.DOMAIN_ALIASES)
+    _EXACT_ROUTES: Final[Mapping[str, Any]] = routes.EXACT_ROUTES
+    _PREFIX_ROUTES: Final[Mapping[str, Any]] = routes.PREFIX_ROUTES
+    _DOMAIN_ALIASES: Final[Mapping[str, str]] = routes.DOMAIN_ALIASES
 
-    _DOMAIN_ENDPOINTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-        routes.DOMAIN_ENDPOINTS,
-    )
+    _DOMAIN_ENDPOINTS: Final[Mapping[str, tuple[str, ...]]] = routes.DOMAIN_ENDPOINTS
     _V1_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS["v1"])
+    _V2_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS.get("v2", []))
     _V3_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS["v3"])
     _V4_ENDPOINTS: Final[frozenset[str]] = frozenset(routes.DOMAIN_ENDPOINTS.get("v4", []))
+    _DOMAIN_ENDPOINT_VERSIONS: Final[tuple[tuple[APIVersion, frozenset[str]], ...]] = (
+        (APIVersion.V1, _V1_ENDPOINTS),
+        (APIVersion.V2, _V2_ENDPOINTS),
+        (APIVersion.V4, _V4_ENDPOINTS),
+        (APIVersion.V3, _V3_ENDPOINTS),
+    )
 
     _audit_hook_enabled: bool = False
 
@@ -173,17 +240,28 @@ class Config:
         *,
         dry_run: bool = False,
         retry_policy: RetryPolicy | None = None,
+        user_agent: str | None = None,
     ) -> None:
         """Initialize the configuration engine.
 
         Args:
             api_url: Optional custom base URL for the Mailgun API.
             dry_run: Prevents network execution and intercepts requests locally.
+            retry_policy: Optional custom RetryPolicy instance.
+            user_agent: Optional custom User-Agent prefix validated against header injection.
         """
         self.ex_handler: bool = True
 
         self.dry_run: bool = dry_run
         self.retry_policy: RetryPolicy = retry_policy or RetryPolicy()
+
+        clean_ua: str | None = None
+        if user_agent is not None:
+            stripped_ua = str(user_agent).strip()
+            if stripped_ua:
+                SecurityGuard.sanitize_headers({"User-Agent": stripped_ua})
+                clean_ua = stripped_ua
+        self.user_agent: str | None = clean_ua
 
         base_url_input: str = api_url or self.DEFAULT_API_URL
         self.api_url: str = self._normalize_api_url(base_url_input)
@@ -211,6 +289,12 @@ class Config:
         safe_url: str = SecurityGuard.sanitize_api_url(raw_url)
 
         parsed = urlparse(safe_url)
+        if parsed.query or parsed.fragment or "?" in raw_url or "#" in raw_url:
+            msg_qf = (
+                f"Invalid API URL configuration: '{raw_url}'. "
+                "Query strings ('?') and URL fragments ('#') are forbidden in base 'api_url'."
+            )
+            raise ValueError(msg_qf)
         path_segments = [seg for seg in parsed.path.split("/") if seg]
 
         known_versions = {v.value for v in APIVersion}
@@ -271,13 +355,13 @@ class Config:
         if any(action in route_parts for action in ("activate", "deactivate")):
             return {
                 "base": self._build_base_url(APIVersion.V4),
-                "keys": (
+                "keys": [
                     self._DOMAINS_RESOURCE,
                     "{authority_name}",
                     "keys",
                     "{selector}",
                     route_parts[-1],
-                ),
+                ],
             }
 
         mapped_parts: list[str] = [self._DOMAIN_ALIASES.get(p, p) for p in route_parts]
@@ -289,19 +373,17 @@ class Config:
 
         if len(mapped_parts) > 1:
             for part in reversed(mapped_parts[1:]):
-                if part in self._V1_ENDPOINTS:
-                    version = APIVersion.V1
-                    break
-                if part in self._V4_ENDPOINTS:
-                    version = APIVersion.V4
-                    break
-                if part in self._V3_ENDPOINTS:
-                    version = APIVersion.V3
+                matched_version = next(
+                    (ver for ver, endpoints in self._DOMAIN_ENDPOINT_VERSIONS if part in endpoints),
+                    None,
+                )
+                if matched_version is not None:
+                    version = matched_version
                     break
 
         return {
             "base": self._build_base_url(version, self._DOMAINS_RESOURCE),
-            "keys": mapped_parts.copy(),
+            "keys": mapped_parts,
         }
 
     def __getitem__(self, key: str) -> tuple[dict[str, Any], dict[str, str]]:
@@ -318,11 +400,17 @@ class Config:
         route_data = _get_cached_route_data(clean_key)
 
         # HTTP header mapping based on endpoint naming conventions
-        requires_json_headers = "analytics" in clean_key or "bounceclassification" in clean_key
+        requires_json_headers = (
+            "analytics" in clean_key
+            or "bounceclassification" in clean_key
+            or "bounce_classification" in clean_key
+        )
 
         # Prepare headers
         headers_map = self._HEADERS_JSON if requires_json_headers else self._HEADERS_BASE
         headers = dict(headers_map)
+        if self.user_agent:
+            headers["User-agent"] = f"{self.user_agent} {self.USER_AGENT}"
 
         # Reconstruct result
         if route_data.get("type") == "domain":

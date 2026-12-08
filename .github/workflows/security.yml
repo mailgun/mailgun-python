@@ -15,8 +15,10 @@ jobs:
   static-analysis:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: 'pip'
@@ -24,6 +26,7 @@ jobs:
       - run: pip install ruff bandit mypy pip-audit
       # Fast checks
       - run: ruff check .
+      - run: python scripts/check_codeql_hygiene.py
       - run: bandit -c pyproject.toml -r mailgun
       - run: mypy --strict mailgun
 
@@ -31,11 +34,13 @@ jobs:
     runs-on: ubuntu-latest
     container:
       # Official Semgrep Docker image
-      image: semgrep/semgrep
+      image: semgrep/semgrep@sha256:bdf7013b2c3634a487671158da77c554f531742326b543a9464d2adf6c433ac8
     # Skip any PR created by dependabot to avoid permission issues (Per Semgrep docs)
     if: (github.actor != 'dependabot[bot]')
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Run Semgrep CE scan
         run: >-
           semgrep scan
@@ -49,21 +54,50 @@ jobs:
   pip-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.14" }
-      - run: python -m pip install --upgrade pip
-      - run: pip install pip-audit
-      - run: pip-audit --strict
+      - name: Install package + extras in isolated target venv and audit
+        run: |
+          python -m pip install --upgrade pip
+          python -m venv .audit-venv
+          .audit-venv/bin/pip install --no-cache-dir ".[async,speedups,pydantic]"
+          .audit-venv/bin/pip uninstall -y mailgun
+          pip install --no-cache-dir pip-audit
+          PIPAPI_PYTHON_LOCATION="$PWD/.audit-venv/bin/python" pip-audit --strict --skip-editable
+          rm -rf .audit-venv
 
   osv-scan:
+    name: osv-scanner
+    runs-on: ubuntu-latest
     permissions:
       actions: read
       security-events: write # For Security Tab
       contents: read
-    uses: "google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.0"
-    with:
-      # Explicit root scanning
-      scan-args: |-
-        --recursive
-        ./
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Run OSV-Scanner
+        # zizmor: ignore[unpinned-uses]
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932
+        with:
+          scan-args: |-
+            --format=sarif
+            --output=osv-results.sarif
+            --allow-no-lockfiles
+            --recursive
+            ./
+
+      - name: Upload OSV-Scanner SARIF to GitHub Security
+        if: >-
+          !cancelled() &&
+          hashFiles('osv-results.sarif') != '' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # 4.39.3
+        with:
+          sarif_file: osv-results.sarif
+          category: ".github/workflows/security.yml:osv-scan"

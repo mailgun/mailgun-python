@@ -31,7 +31,7 @@ async def get_domains_async(api_key: str) -> None:
     :return: None
     """
     async with AsyncClient(auth=("api", api_key)) as client:
-        response = await client.domainlist.get()
+        response = await client.domains.get()
         print("GET Domains:", response.json())
 
 

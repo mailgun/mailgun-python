@@ -205,6 +205,7 @@ def TestOneInput(data: bytes) -> None:
             StopIteration,
             TimeoutError,
         ):
+            # Expected structure-aware fuzzing exceptions are suppressed.
             pass
         except RecursionError:
             raise RuntimeError(f"RECURSION ERROR in endpoint {endpoint_name} on action {action}")

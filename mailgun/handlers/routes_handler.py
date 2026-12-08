@@ -7,8 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mailgun.endpoints import build_path_from_keys
-from mailgun.security import SecurityGuard
+from mailgun.handlers.default_handler import resolve_optional_id_url
 
 
 def handle_routes(
@@ -28,11 +27,4 @@ def handle_routes(
     Returns:
         The final URL for the Routes endpoint.
     """
-    final_keys = build_path_from_keys(url.get("keys", []))
-    base_url = str(url["base"]).rstrip("/") + final_keys
-
-    if "route_id" in kwargs:
-        safe_route = SecurityGuard.sanitize_path_segment(kwargs["route_id"])
-        return f"{base_url}/{safe_route}"
-
-    return base_url
+    return resolve_optional_id_url(url, kwargs, "route_id")

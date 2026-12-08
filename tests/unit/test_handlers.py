@@ -545,10 +545,14 @@ class TestUsersHandler:
         url = {"base": f"{BASE_URL_V5}/", "keys": ["users"]}
         assert handle_users(url, None, None) == f"{BASE_URL_V5}/users"
 
-    def test_users_me(self) -> None:
-        url = {"base": f"{BASE_URL_V5}/", "keys": ["users", "me"]}
+    def test_users_me_via_user_id(self) -> None:
+        url = {"base": f"{BASE_URL_V5}/", "keys": ["users"]}
         assert handle_users(url, None, None, user_id="me") == f"{BASE_URL_V5}/users/me"
+
+    def test_users_me_via_keys(self) -> None:
+        url = {"base": f"{BASE_URL_V5}/", "keys": ["users", "me"]}
+        assert handle_users(url, None, None) == f"{BASE_URL_V5}/users/me"
 
     def test_users_specific_id(self) -> None:
         url = {"base": f"{BASE_URL_V5}/", "keys": ["users"]}
-        assert handle_users(url, None, None, user_id="user_123") == f"{BASE_URL_V5}/users/user_123"
+        assert handle_users(url, None, None, user_id="123") == f"{BASE_URL_V5}/users/123"

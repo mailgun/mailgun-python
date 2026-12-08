@@ -63,17 +63,23 @@ def TestOneInput(data: bytes) -> None:
         elif target == 2:
             # Target 3: SecretAuth credential masking invariants
             raw_secret = fdp.ConsumeUnicodeNoSurrogates(32)
-            auth = SecretAuth(raw_secret)
+            auth = SecretAuth(("api", raw_secret))
+            masked = "('api', '***REDACTED***')"
+            assert repr(auth) == masked
+            assert str(auth) == masked
+
             # Invariant: __repr__ and __str__ must not leak cleartext credentials
-            if raw_secret and len(raw_secret) > 4:
+            if raw_secret and len(raw_secret) > 4 and raw_secret not in masked:
                 assert raw_secret not in repr(auth), "Secret leaked in SecretAuth __repr__!"
                 assert raw_secret not in str(auth), "Secret leaked in SecretAuth __str__!"
 
     except TypeError:
+        # Expected type rejection for malformed fuzzed crypto/IDNA inputs.
         pass
     except UnicodeError as e:
         raise RuntimeError(f"CRASH: Leaked UnicodeError during IDNA parsing: {e}") from e
     except ValueError:
+        # Expected value rejection for malformed fuzzed crypto/IDNA inputs.
         pass
     except Exception as e:
         raise RuntimeError(

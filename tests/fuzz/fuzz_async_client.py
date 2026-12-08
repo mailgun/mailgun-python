@@ -98,6 +98,7 @@ async def _async_fuzz_target(data: bytes) -> None:
         ValueError,
         httpx2.RequestError,
     ):
+        # Expected validation/network errors for fuzzed client inputs are suppressed.
         pass
 
 

@@ -50,10 +50,25 @@ format() {
 
 lint() {
     # Example: ./manage.sh lint
-    info "Running Ruff linter (replaces Flake8/Pylint)..."
-    ruff check "${SRC_DIR}" "${TEST_DIR}"
+    info "Running Ruff lint & format checks..."
+    ruff check "${SRC_DIR}" "${TEST_DIR}" scripts
+    ruff format --check "${SRC_DIR}" "${TEST_DIR}" scripts
     info "Running MyPy strict type checking..."
-    mypy "${SRC_DIR}" "${TEST_DIR}"
+    mypy --strict "${SRC_DIR}"
+    info "Running Pyright type checking..."
+    pyright "${SRC_DIR}"
+    info "Running slotscheck verification..."
+    slotscheck -m "${SRC_DIR}"
+    info "Checking tracked .pyi stubs..."
+    python scripts/check_stubs.py --check
+    info "Running CodeQL AST hygiene check..."
+    python scripts/check_codeql_hygiene.py
+    info "Running Bandit security scan..."
+    bandit -c pyproject.toml -r "${SRC_DIR}"
+    if command -v typos >/dev/null 2>&1; then
+        info "Running Typos spell check..."
+        typos "${SRC_DIR}" "${TEST_DIR}" scripts README.md CHANGELOG.md MIGRATION.md SECURITY.md
+    fi
     success "Linting passed!"
 }
 
@@ -66,7 +81,7 @@ test_all() {
     # Example: ./manage.sh test_all
     # Example with flags: ./manage.sh test_all -vvv -s
     info "Running ALL tests (Unit + Integration)..."
-    pytest -n auto "${TEST_DIR}" "$@"
+    pytest -n auto --dist=loadgroup "${TEST_DIR}" "$@"
 }
 
 test_unit() {
@@ -85,8 +100,9 @@ test_integration() {
 
 test_cov() {
     # Example: ./manage.sh test_cov
-    info "Running tests with Coverage requirements (Fail under 80%)..."
-    pytest -n auto --cov="${SRC_DIR}" "${TEST_DIR}" --cov-fail-under=80 --cov-report=term-missing --cov-report=html
+    info "Running offline tests with >=98% global & per-file branch coverage gates..."
+    pytest -m "not network" --cov="${SRC_DIR}" --cov-branch "${TEST_DIR}" --cov-fail-under=98 --cov-report=term-missing --cov-report=json --cov-report=html
+    python scripts/check_per_file_coverage.py --min-coverage 98.0
     success "Coverage report generated in htmlcov/index.html"
 }
 
@@ -137,6 +153,12 @@ test_examples() {
 # ==============================================================================
 # SECURITY & FUZZING
 # ==============================================================================
+harvest_dict() {
+    # Extract libFuzzer "Recommended dictionary" blocks from logs/*/fuzz_output.log,
+    # normalize escapes, and merge with static SDK tokens via harvest_fuzzer_dict.py.
+    python scripts/harvest_fuzzer_dict.py --write --logs-dir logs
+}
+
 fuzz_all() {
     local duration=${1:-30}
     if [ $# -gt 0 ]; then shift; fi
@@ -144,48 +166,80 @@ fuzz_all() {
     local fuzzer_dir="tests/fuzz"
     local corpus_dir="tests/fuzz/corpus"
     local log_dir="logs"
-    local python_bin="$(which python)"
+    local python_bin
+    python_bin="$(which python)"
+    local repo_root
+    repo_root="$(pwd)"
     export MAILGUN_DISABLE_BROWSER=1
 
     mkdir -p "$log_dir"
 
-    # Find all fuzzers
     shopt -s nullglob
     local fuzzers=("$fuzzer_dir"/fuzz_*.py)
     shopt -u nullglob
 
-    info "🚀 Starting security fuzzing suite..."
+    local pids=()
+    local names=()
+
+    info "🚀 Starting security fuzzing suite (${duration}s per fuzzer)..."
 
     for fuzzer in "${fuzzers[@]}"; do
-        local fuzzer_name=$(basename "$fuzzer" .py)
-        # Create a dedicated directory for THIS specific fuzzer
+        local fuzzer_name
+        fuzzer_name=$(basename "$fuzzer" .py)
+        if [[ -n "${FUZZ_FILTER:-}" && ! "$fuzzer_name" =~ $FUZZ_FILTER ]]; then
+            continue
+        fi
+
         local fuzzer_work_dir="$log_dir/$fuzzer_name"
-        local fuzzer_corpus="$(pwd)/$corpus_dir/$fuzzer_name"
+        local fuzzer_corpus="$repo_root/$corpus_dir/$fuzzer_name"
 
-        mkdir -p "$fuzzer_work_dir"
-        mkdir -p "$fuzzer_corpus"
-
+        mkdir -p "$fuzzer_work_dir" "$fuzzer_corpus"
         echo "🔍 Running fuzzer: $fuzzer_name (Dir: $fuzzer_work_dir)"
 
-        # Isolate execution:
-        # 1. Change directory into the specific log folder for this fuzzer
-        # 2. Run the python script from there
-        # 3. Use absolute paths for the script, dictionary, and corpus
         (
             cd "$fuzzer_work_dir"
-            "$python_bin" "$(pwd)/../../$fuzzer" \
-                -dict="$(pwd)/../../tests/fuzz/fuzz.dict" \
+            "$python_bin" "$repo_root/$fuzzer" \
+                -dict="$repo_root/tests/fuzz/fuzz.dict" \
                 -max_total_time="$duration" \
                 -artifact_prefix="./" \
-                "$fuzzer_corpus" \
                 -timeout=5 \
+                -shrink=1 \
+                "$fuzzer_corpus" \
                 "$@" > "fuzz_output.log" 2>&1
         ) &
+        pids+=($!)
+        names+=("$fuzzer_name")
     done
 
-    echo "⏳ All fuzzers launched in isolation. Waiting for completion..."
-    wait
-    success "✅ All fuzz tests finished."
+    echo "⏳ Waiting for ${#pids[@]} fuzzers to complete..."
+    local failures=0
+    for i in "${!pids[@]}"; do
+        if ! wait "${pids[$i]}"; then
+            error "Fuzzer '${names[$i]}' exited with non-zero status! Check $log_dir/${names[$i]}/fuzz_output.log"
+            failures=$((failures + 1))
+        fi
+    done
+
+    # Check for crash/oom/timeout artifacts written to work dirs
+    local artifacts
+    artifacts=$(find "$log_dir" -maxdepth 2 \( -name 'crash-*' -o -name 'oom-*' -o -name 'leak-*' -o -name 'timeout-*' \) 2>/dev/null || true)
+    if [[ -n "$artifacts" ]]; then
+        error "Fuzzing artifacts detected:"
+        echo "$artifacts"
+        return 1
+    fi
+
+    if [ "$failures" -gt 0 ]; then
+        return 1
+    fi
+
+    success "✅ All fuzz tests finished cleanly."
+}
+
+mutation() {
+    # Example: ./manage.sh mutation
+    info "Running mutmut mutation testing suite..."
+    python scripts/run_mutmut_gate.py --clean "$@"
 }
 
 # ==============================================================================
@@ -195,13 +249,13 @@ perf_bench() {
     # Example: ./manage.sh perf_bench
     # Example compare: ./manage.sh perf_bench --benchmark-compare
     info "Running pytest-benchmark performance tests..."
-    pytest "${TEST_DIR}/unit/test_perf.py" "$@"
+    pytest "${TEST_DIR}/test_perf.py" "$@"
 }
 
 perf_profile() {
     # Example: ./manage.sh perf_profile
     info "Running cold-boot profiler (cProfile)..."
-    python "${TEST_DIR}/unit/test_boot.py"
+    python "${TEST_DIR}/test_boot.py"
 }
 
 # ==============================================================================
@@ -296,6 +350,7 @@ help() {
     echo ""
     echo -e "${YELLOW}Security & Fuzzing:${NC}"
     echo "  fuzz_all          - Run all fuzz tests (pass duration in seconds as first arg)"
+    echo "  mutation          - Run mutmut mutation testing gate"
     echo ""
     echo -e "${YELLOW}Performance & Security:${NC}"
     echo "  perf_bench        - Run pytest-benchmark suite"
@@ -324,7 +379,7 @@ COMMAND=$1
 shift # Remove the command from the arguments list, leaving only extra flags
 
 case "$COMMAND" in
-    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|help)
+    env_setup|format|lint|test_all|test_unit|test_integration|test_cov|test_no_warnings|test_strict_warnings|test_examples|perf_bench|perf_profile|audit_deps|run_hooks|build_pkg|release|clean|fuzz_all|harvest_dict|mutation|help)
         "$COMMAND" "$@" # Execute the function with any remaining arguments
         ;;
     *)

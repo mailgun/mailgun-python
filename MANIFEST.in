@@ -11,6 +11,8 @@ include MANIFEST.in
 
 # Include package data
 recursive-include mailgun *.py
+recursive-include mailgun *.pyi
+recursive-include mailgun *.typed
 recursive-include mailgun *.csv
 recursive-include mailgun *.mime
 recursive-include mailgun *.txt
@@ -26,5 +28,7 @@ prune conda.recipe
 # Exclude test files (optional - include if you want tests in sdist)
 prune tests
 
-# Exclude CI/CD configs
+# Exclude CI/CD, scripts, and fuzzing infra
 prune .github
+prune .clusterfuzzlite
+prune scripts

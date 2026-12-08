@@ -2,6 +2,7 @@
 
 Exceptions:
     - ApiError: Base exception for API errors.
+    - DeliverabilityError: Raised when SpamGuard detects critical HTML deliverability flaws.
     - MailgunTimeoutError: Raised when a request to the Mailgun API times out.
     - RouteNotFoundError: Raised when the requested endpoint cannot be resolved.
     - UploadError: Raised when the maximum message size is greater than 25 MB.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 __all__ = [
     "ApiError",
+    "DeliverabilityError",
     "MailgunTimeoutError",
     "RouteNotFoundError",
     "UploadError",
@@ -43,14 +45,18 @@ class DeliverabilityError(ApiError):
     """Raised when SpamGuard detects critical structural flaws in the HTML payload that would severely penalize domain reputation or trigger spam filters."""
 
     def __init__(self, score: float, issues: list[str]) -> None:
+        """Initialize a DeliverabilityError with score and issue details."""
         self.score = score
         self.issues = issues
 
         # Format a highly readable, bulleted message for the console
-        formatted_issues = "\n  - ".join(issues)
-        message = (
+        base_msg = (
             f"HTML Deliverability Check Failed (Score: {score}/100).\n"
-            f"The payload was blocked to protect your domain reputation. "
-            f"Please fix the following issues:\n  - {formatted_issues}"
+            f"The payload was blocked to protect your domain reputation."
         )
+        if issues:
+            formatted_issues = "\n  - ".join(issues)
+            message = f"{base_msg} Please fix the following issues:\n  - {formatted_issues}"
+        else:
+            message = base_msg
         super().__init__(message)

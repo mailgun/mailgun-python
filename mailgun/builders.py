@@ -74,7 +74,7 @@ class ChunkedStreamer:
         if self._eof:
             return b""
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
 
         chunk = self._file.read(size)
 
@@ -98,8 +98,11 @@ class ChunkedStreamer:
             The new absolute stream position in bytes.
         """
         self._eof = False
+        if offset == 0 and whence == 0:
+            self.close()
+            return 0
         if self._file is None:
-            self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+            self._file = SecurityGuard.open_safe_file(self._file_path)
         return self._file.seek(offset, whence)
 
     def tell(self) -> int:
@@ -121,7 +124,7 @@ class ChunkedStreamer:
         try:
             # Sync the iterator with the class-level _file descriptor
             if self._file is None:
-                self._file = Path(self._file_path).open("rb")  # ruff: ignore[open-file-with-context-handler]
+                self._file = SecurityGuard.open_safe_file(self._file_path)
 
             while True:
                 chunk = self._file.read(self.chunk_size)
@@ -142,7 +145,7 @@ class ChunkedStreamer:
         try:
             if self._file is None:
                 # Offload the blocking open() call to a thread pool
-                self._file = await asyncio.to_thread(Path(self._file_path).open, "rb")
+                self._file = await asyncio.to_thread(SecurityGuard.open_safe_file, self._file_path)
 
             while True:
                 # Offload the blocking read() call to a thread pool
@@ -189,6 +192,7 @@ class MailgunMessageBuilder:
 
     def __init__(self, from_email: str) -> None:
         """Initialize the builder with a sender email."""
+        SecurityGuard.validate_no_control_characters(from_email, "From Email")
         self._payload: dict[str, Any] = {"from": from_email, "to": []}
         self._files: list[tuple[str, FileTuple]] = []
         self._idempotency_safe: bool = True  # Enabled by default
@@ -206,6 +210,7 @@ class MailgunMessageBuilder:
         if recipient_type not in {"to", "cc", "bcc"}:
             msg = f"Invalid recipient type: {recipient_type}"
             raise ValueError(msg)
+        SecurityGuard.validate_no_control_characters(email, "Recipient Email")
 
         if recipient_type not in self._payload:
             self._payload[recipient_type] = []
@@ -262,6 +267,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(template, "Template")
         self._payload["template"] = template
         return self
 
@@ -271,11 +277,13 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(key, "Custom Variable Key")
         # Complex types must be serialized
         if isinstance(value, (dict, list)):
             safe_val = json.dumps(value, separators=(",", ":"), default=str)
         else:
             safe_val = str(value)
+            SecurityGuard.validate_no_control_characters(safe_val, "Custom Variable Value")
         self._payload[f"v:{key}"] = safe_val
         return self
 
@@ -296,9 +304,29 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
+        SecurityGuard.validate_no_control_characters(key, "Option Key")
         safe_val = "yes" if value is True else "no" if value is False else value
+        if isinstance(safe_val, str):
+            SecurityGuard.validate_no_control_characters(safe_val, "Option Value")
         self._payload[f"o:{key}"] = safe_val
         return self
+
+    @staticmethod
+    def _prepare_attachment(
+        file_path: str | Path,
+        safe_base_dir: str | Path | None = None,
+    ) -> tuple[Path, str]:
+        """Validate attachment path/size and resolve MIME type.
+
+        Returns:
+            Tuple of validated file path and resolved MIME content type.
+        """
+        path = Path(file_path)
+        if safe_base_dir:
+            path = SecurityGuard.validate_attachment_path(path, safe_base_dir)
+        SecurityGuard.check_file_size(path)
+        content_type, _ = mimetypes.guess_type(str(path))
+        return path, content_type or "application/octet-stream"
 
     def attach_file(self, file_path: str | Path, safe_base_dir: str | Path | None = None) -> Self:
         """Safely attach a file to the email, protected against Path Traversal and OOM.
@@ -309,23 +337,10 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
-        path = Path(file_path)
-
-        # 1. Apply CWE-22 Path Traversal Guardrail
-        if safe_base_dir:
-            path = SecurityGuard.validate_attachment_path(path, safe_base_dir)
-
-        # 2. Apply CWE-400 Memory Guardrail (Fail-fast if > 25MB)
-        SecurityGuard.check_file_size(path)
-
-        content_type, _ = mimetypes.guess_type(str(path))
-        if not content_type:
-            content_type = "application/octet-stream"
-
-        # 3. Read into memory for the multipart payload
-        file_bytes = path.read_bytes()
+        path, content_type = self._prepare_attachment(file_path, safe_base_dir)
+        with SecurityGuard.open_safe_file(path) as safe_file:
+            file_bytes = safe_file.read()
         self._files.append(("attachment", (path.name, file_bytes, content_type)))
-
         return self
 
     def attach_stream(
@@ -341,27 +356,15 @@ class MailgunMessageBuilder:
 
         Args:
             file_path: Path to the target file.
-            safe_base_dir: Guardrail directory to prevent Path Traversal.
+            safe_base_dir: Guardrail directory to prevent Path Traversal (defaults to ``Path.cwd()`` in ``ChunkedStreamer`` when ``None``).
             chunk_size: Bytes to read per iteration (default 512KB).
 
         Returns:
             The builder instance.
         """
-        path = Path(file_path)
-
-        if safe_base_dir:
-            SecurityGuard.validate_attachment_path(path, safe_base_dir)
-
-        SecurityGuard.check_file_size(path)
-
-        content_type, _ = mimetypes.guess_type(str(path))
-        if not content_type:
-            content_type = "application/octet-stream"
-
+        path, content_type = self._prepare_attachment(file_path, safe_base_dir)
         streamer = ChunkedStreamer(path, safe_base_dir=safe_base_dir, chunk_size=chunk_size)
-
         self._files.append(("attachment", (path.name, streamer, content_type)))
-
         return self
 
     def attach_inline(
@@ -383,23 +386,11 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance for fluent call chaining.
         """
-        path = Path(file_path)
-
-        if safe_base_dir:
-            SecurityGuard.validate_attachment_path(path, safe_base_dir)
-
-        SecurityGuard.check_file_size(path)
-
+        path, content_type = self._prepare_attachment(file_path, safe_base_dir)
         target_cid = cid or path.name
-
-        content_type, _ = mimetypes.guess_type(str(path))
-        if not content_type:
-            content_type = "application/octet-stream"
-
-        file_bytes = path.read_bytes()
-
+        with SecurityGuard.open_safe_file(path) as safe_file:
+            file_bytes = safe_file.read()
         self._files.append(("inline", (target_cid, file_bytes, content_type)))
-
         return self
 
     def set_template_version(self, version: str) -> Self:

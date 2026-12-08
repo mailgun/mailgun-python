@@ -27,7 +27,7 @@ authors = [
 requires-python = ">=3.11"
 
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Natural Language :: English",
@@ -37,6 +37,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Programming Language :: Python :: Implementation :: CPython",
   "Topic :: Communications :: Email",
   "Topic :: Utilities",
@@ -44,8 +45,22 @@ classifiers = [
 
 dynamic = [ "version" ]
 dependencies = [
-    "httpx2 >=2.7.0",
     "requests>=2.33.0",
+]
+
+optional-dependencies.async = [
+  "httpx2 >=2.7.0",
+]
+
+optional-dependencies.speedups = [
+  "orjson>=3.10.0",
+]
+
+optional-dependencies.all = [
+  "httpx2 >=2.7.0",
+  "orjson>=3.10.0",
+  "pydantic >=2.13.4",
+  "fastapi>=0.100.0",
 ]
 
 optional-dependencies.pydantic = [
@@ -53,11 +68,11 @@ optional-dependencies.pydantic = [
 ]
 
 optional-dependencies.fastapi = [
-  "fastapi>=0.100.0", "pydantic>=2.0.0"
+  "fastapi>=0.100.0", "pydantic >=2.13.4"
 ]
 
 optional-dependencies.build = [
-    "python-build",
+    "build>=1.2.0",
     "twine",
     "conda-build",
 ]
@@ -67,6 +82,7 @@ optional-dependencies.docs = [
 ]
 optional-dependencies.linting = [
   "bandit",
+  "httpx2 >=2.7.0",
   "pre-commit",
   "ruff",
   "mypy",
@@ -85,9 +101,10 @@ optional-dependencies.spelling = [ "typos" ]
 optional-dependencies.tests = [
   "codecov>=2.0.16",
   "coverage>=4.5.4",
-    "hypothesis",
-  # For a Private key PEM file generated in PKCS1 format.
-  "openssl",
+  "cryptography",
+  "httpx2 >=2.7.0",
+  "hypothesis",
+  "pydantic>=2.13.4",
   # tests
   "pytest>=9.0.3",
   "pytest-asyncio",
@@ -100,11 +117,38 @@ optional-dependencies.tests = [
 ]
 # llvm is required
 optional-dependencies.fuzzing = ["atheris"]
+optional-dependencies.mutation = ["mutmut>=3.8.0"]
 
 urls."Documentation" = "https://documentation.mailgun.com"
 urls."Homepage" = "https://www.mailgun.com"
 urls."Issue Tracker" = "https://github.com/mailgun/mailgun-python/issues"
 urls."Repository" = "https://github.com/mailgun/mailgun-python"
+urls."Source" = "https://github.com/mailgun/mailgun-python"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [
+  "mutants",
+  ".venv",
+  "venv",
+  "build",
+  "dist",
+  "htmlcov",
+  "logs",
+  ".benchmarks",
+  ".hypothesis",
+  "conda.recipe",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "network: marks live Mailgun API integration tests requiring APIKEY and DOMAIN",
+  "property_heavy: heavy Hypothesis suites",
+  "xdist_group: group tests on the same pytest-xdist worker when loadgroup distribution is active",
+]
+filterwarnings = [
+  "ignore:Unknown config option. asyncio:pytest.PytestConfigWarning",
+]
 
 [tool.setuptools]
 py-modules = [ "mailgun._version" ]
@@ -159,7 +203,6 @@ exclude = [
   "site-packages",
   "venv",
 ]
-extend-exclude = [ "test", "tests" ]
 
 # Enumerate all fixed violations.
 show-fixes = true
@@ -170,7 +213,7 @@ quote-style = "double"
 line-ending = "auto"
 skip-magic-trailing-comma = false
 docstring-code-line-length = "dynamic"
-exclude = [ "*.pyi" ]
+exclude = [ "*.pyi", "mailgun/_version.py" ]
 docstring-code-format = true
 
 [tool.ruff.lint]
@@ -199,7 +242,7 @@ ignore = [
     "missing-copyright-notice",
     "too-many-statements-in-try-clause", # too-many-statements-in-try-clause (PLW0717)
 ]
-exclude = [ "mailgun/examples/*", "tests" ]
+exclude = [ "mailgun/examples/*", "mailgun/_version.py" ]
 fixable = [ "ALL" ]
 unfixable = [ "B" ]
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
@@ -209,10 +252,16 @@ preview = true
 # Test suite rules relaxation
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["module-import-not-at-top-of-file"]
+"mailgun/__init__.py" = ["non-empty-init-module"]
 "mailgun/endpoints.py" = ["import-outside-top-level"]
+"tests/fuzz/**" = [
+    "access-annotations-from-class-dict",
+]
 
 # Test suite relaxations
 "tests/**" = [
+    "shared-clock-mock",
+    "access-annotations-from-class-dict",
     # Core test assertions & naming
     "assert",
     "magic-value-comparison",
@@ -270,6 +319,7 @@ preview = true
     "pytest-warns-too-broad",
     "pytest-warns-with-multiple-statements",
     "pytest-raises-with-multiple-statements",
+    "pytest-fixture-autouse",
 
     # Security & Logging test vectors
     "hardcoded-password-string",
@@ -340,17 +390,81 @@ branch = true
 parallel = true
 omit = [
   "mailgun/examples/*",
+  "tests/*",
 ]
 
 [tool.coverage.paths]
 tests = [ "tests" ]
 
 [tool.coverage.report]
+fail_under = 98
+show_missing = true
 exclude_lines = [
   "no cov",
+  "pragma: no cover",
   "if __name__ == .__main__.:",
   "if TYPE_CHECKING:",
 ]
+
+[tool.mutmut]
+source_paths = [ "mailgun" ]
+only_mutate = [
+  "mailgun/_httpx_compat.py",
+  "mailgun/_json.py",
+  "mailgun/builders.py",
+  "mailgun/client.py",
+  "mailgun/config.py",
+  "mailgun/endpoints.py",
+  "mailgun/ext/pydantic/models.py",
+  "mailgun/filters.py",
+  "mailgun/handlers/bounce_classification_handler.py",
+  "mailgun/handlers/default_handler.py",
+  "mailgun/handlers/domains_handler.py",
+  "mailgun/handlers/email_validation_handler.py",
+  "mailgun/handlers/error_handler.py",
+  "mailgun/handlers/inbox_placement_handler.py",
+  "mailgun/handlers/ip_pools_handler.py",
+  "mailgun/handlers/ips_handler.py",
+  "mailgun/handlers/keys_handler.py",
+  "mailgun/handlers/mailinglists_handler.py",
+  "mailgun/handlers/messages_handler.py",
+  "mailgun/handlers/metrics_handler.py",
+  "mailgun/handlers/routes_handler.py",
+  "mailgun/handlers/suppressions_handler.py",
+  "mailgun/handlers/tags_handler.py",
+  "mailgun/handlers/templates_handler.py",
+  "mailgun/handlers/users_handler.py",
+  "mailgun/logger.py",
+  "mailgun/security.py",
+  "mailgun/testing.py",
+  "mailgun/webhooks.py",
+]
+do_not_mutate = [
+  "mailgun/_version.py",
+  "mailgun/__init__.py",
+  "mailgun/routes.py",
+  "mailgun/types.py",
+]
+also_copy = [
+  "scripts/",
+  "tests/unit/",
+  "tests/regression/",
+]
+pytest_add_cli_args = [
+  "-o",
+  "addopts=",
+  "-p",
+  "no:benchmark",
+  "-p",
+  "no:xdist",
+  "-p",
+  "no:cov",
+  "--ignore=tests/unit/test_stubs.py",
+  "--ignore=tests/unit/test_openapi_parity_script.py",
+  "--ignore=tests/regression/test_ci_packaging_and_codeql_regressions.py",
+  "--ignore=tests/integration",
+]
+pytest_add_cli_args_test_selection = [ "-m", "not network", "-o", "addopts=", "tests/unit", "tests/regression" ]
 
 [tool.mypy]
 strict = true
@@ -359,6 +473,7 @@ strict = true
 python_version = "3.12"
 mypy_path = "type_stubs"
 namespace_packages = true
+explicit_package_bases = true
 # This flag enhances the user feedback for error messages
 pretty = true
 # 3rd party import
@@ -396,8 +511,8 @@ strict_equality = true
 #  )'''
 exclude = [
   "mailgun/examples/*",
+  "\\.pyi$",
 ]
-
 # Configuring error messages
 show_error_context = false
 show_column_numbers = false
@@ -410,6 +525,9 @@ exclude = [ "mailgun/examples/*", "**/__pycache__" ]
 reportAttributeAccessIssue = false
 reportMissingImports = false
 reportMissingModuleSource = "none"
+
+[tool.typos.files]
+extend-exclude = [ "tests/fuzz/fuzz.dict" ]
 
 [tool.typos.default.extend-words]
 requestor = "requestor"

@@ -26,7 +26,7 @@ def get_logger(name: str) -> logging.Logger:
 
     # 2. Attach NullHandler to the root 'mailgun' namespace to prevent
     # "No handler found" warnings if the end-user hasn't configured logging.
-    if name.startswith("mailgun"):
+    if name == "mailgun" or name.startswith("mailgun."):
         root_logger = logging.getLogger("mailgun")
         if not root_logger.hasHandlers():
             root_logger.addHandler(logging.NullHandler())

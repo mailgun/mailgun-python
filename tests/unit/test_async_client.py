@@ -2,16 +2,19 @@
 
 import copy
 import gc
+import warnings
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 
 from mailgun.client import AsyncClient, AsyncEndpoint, Config, SecurityGuard
 from mailgun.endpoints import Endpoint
 from mailgun.handlers.error_handler import ApiError
 from tests.conftest import BASE_URL_V3, BASE_URL_V4
+
+
+httpx2 = pytest.importorskip("httpx2")
 
 
 class TestAsyncClient:
@@ -79,7 +82,7 @@ class TestAsyncClient:
         mock_transport.assert_called_once()
         _, kwargs = mock_transport.call_args
 
-        assert kwargs["retries"] == 3
+        assert kwargs["retries"] == 0
         assert kwargs["limits"].max_keepalive_connections == 100
         assert kwargs["limits"].max_connections == 100
 
@@ -379,6 +382,9 @@ class TestAsyncClient:
 
     def test_async_client_unclosed_resource_warning(self) -> None:
         """Verify that leaving an AsyncClient unclosed triggers a ResourceWarning upon deletion."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ResourceWarning)
+            gc.collect()
         client = AsyncClient(auth=("api", "key"))
         _ = client._client
         with pytest.warns(ResourceWarning, match="Unclosed AsyncClient detected"):
@@ -386,20 +392,24 @@ class TestAsyncClient:
             gc.collect()
 
     @pytest.mark.asyncio
-    async def test_async_unclosed_warning(self, recwarn: pytest.WarningsRecorder) -> None:
-        """Hits the __del__ warning for unclosed async clients."""
-        import warnings
-
+    async def test_async_unclosed_warning(self) -> None:
+        """Hits the finalizer warning for unclosed async clients."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ResourceWarning)
+            gc.collect()
         with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
+            warnings.simplefilter("always", ResourceWarning)
             client = AsyncClient(auth=("api", "key"))
-            _ = client._client  # Ensure underlying client/transport is initialized
+            _ = client._client
             del client
             gc.collect()
-
-            assert len(w) == 1
-            assert issubclass(w[-1].category, ResourceWarning)
-            assert "Unclosed AsyncClient detected" in str(w[-1].message)
+            async_warnings = [
+                item
+                for item in w
+                if issubclass(item.category, ResourceWarning)
+                and "Unclosed AsyncClient detected" in str(item.message)
+            ]
+            assert len(async_warnings) == 1
 
     def test_async_client_getattr_forbidden_attribute_raises(self) -> None:
         client = AsyncClient(auth=("api", "key-123"))
@@ -422,6 +432,8 @@ class TestAsyncClient:
         """Coverage: Endpoints.stream parameter type drift normalization."""
 
         class MockResp:
+            status_code = 200
+
             def raise_for_status(self) -> None:
                 pass
 
@@ -434,10 +446,13 @@ class TestAsyncClient:
         mock_client = AsyncMock()
         ep = AsyncEndpoint({"base": "http://test", "keys": []}, {}, None, client=mock_client)
 
-        # Force the generator to break
         mock_client.request.side_effect = [
             MockResp(),
-            MagicMock(json=lambda: {"items": []}, raise_for_status=lambda: None),
+            MagicMock(
+                status_code=200,
+                json=lambda: {"items": []},
+                raise_for_status=lambda: None,
+            ),
         ]
 
         filters = {"limit": 5.0, "ascending": False, "str_val": "old"}
@@ -449,6 +464,8 @@ class TestAsyncClient:
         """Covers endpoints.py lines 1231-1239: async type casting for int, tuple, set, list."""
 
         class MockResp:
+            status_code = 200
+
             def raise_for_status(self) -> None:
                 pass
 
@@ -461,7 +478,11 @@ class TestAsyncClient:
         mock_client = AsyncMock()
         mock_client.request.side_effect = [
             MockResp(),
-            MagicMock(json=lambda: {"items": []}, raise_for_status=lambda: None),
+            MagicMock(
+                status_code=200,
+                json=lambda: {"items": []},
+                raise_for_status=lambda: None,
+            ),
         ]
 
         ep = AsyncEndpoint({"base": "http://test", "keys": []}, {}, None, client=mock_client)

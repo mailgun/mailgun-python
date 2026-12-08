@@ -177,7 +177,7 @@ def resend_message_sync(api_key: str, domain: str, from_email: str, to_email: st
             print("No storage URL found in event.")
             return
 
-        resend_response = client.resendmessage.create(
+        resend_response = client.resend_message.create(
             data=data,
             domain=domain,
             storage_url=storage_url,
@@ -337,7 +337,7 @@ async def resend_message_async(api_key: str, domain: str, from_email: str, to_em
             print("No storage URL found in event.")
             return
 
-        resend_response = await client.resendmessage.create(
+        resend_response = await client.resend_message.create(
             data=data,
             domain=domain,
             storage_url=storage_url,

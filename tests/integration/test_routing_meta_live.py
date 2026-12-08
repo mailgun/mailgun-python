@@ -13,6 +13,15 @@ from mailgun.client import Client
 from mailgun.handlers.error_handler import ApiError
 
 
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        not (os.environ.get("APIKEY") and os.environ.get("DOMAIN")),
+        reason="APIKEY and DOMAIN environment variables are required for live network tests.",
+    ),
+]
+
+
 @pytest.fixture(scope="module")
 def live_setup() -> Generator[tuple[Client, str, str, str, str], None, None]:
     """Initialize the client with real environment variables and ensure safe teardown."""
@@ -34,6 +43,7 @@ def live_setup() -> Generator[tuple[Client, str, str, str, str], None, None]:
     client.close()
 
 
+@pytest.mark.xdist_group("live_meta")
 class TestLiveRoutingMeta:
     def test_intelligent_routing_to_mailgun_servers(
         self,

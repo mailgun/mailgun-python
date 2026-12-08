@@ -62,7 +62,7 @@ def TestOneInput(data: bytes) -> None:
 
     # 2. Async Serialization
     try:
-        _ = b"".join(chunk for chunk in async_req.stream)
+        _ = b"".join(chunk for chunk in async_req.stream)  # type: ignore[union-attr]
     except Exception as e:
         async_exc = e
 

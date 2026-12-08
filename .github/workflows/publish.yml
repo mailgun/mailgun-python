@@ -11,19 +11,26 @@ permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Build and Publish to PyPI
+  build:
+    name: Build & Verify Distributions
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.get_version.outputs.version }}
+      is_stable: ${{ steps.get_version.outputs.is_stable }}
+      is_rc: ${{ steps.get_version.outputs.is_rc }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
 
@@ -36,46 +43,174 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
-          # Get clean version from the tag or release
-          if [[ "$EVENT_NAME" == "release" ]]; then
-            # For releases, get the version from the release tag
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            VERSION="${TAG_NAME#v}"
+            PRETEND_VERSION="$VERSION"
+          elif [[ "$EVENT_NAME" == "release" && "$RELEASE_TAG" == v* ]]; then
             TAG_NAME="$RELEASE_TAG"
+            VERSION="${TAG_NAME#v}"
+            PRETEND_VERSION="$VERSION"
           else
-            # For tags, get version from the tag
             TAG_NAME="$REF_NAME"
+            VERSION="$(python -m setuptools_scm)"
+            PRETEND_VERSION=""
           fi
-
-          # Remove 'v' prefix
-          VERSION=$(echo $TAG_NAME | sed 's/^v//')
 
           # Check if this is a stable version (no rc, alpha, beta, dev, etc.)
-          if [[ $TAG_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "IS_STABLE=true" >> $GITHUB_ENV
+          if [[ "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            IS_STABLE="true"
+            IS_RC="false"
+          elif [[ "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+rc[0-9]+$ ]]; then
+            IS_STABLE="false"
+            IS_RC="true"
           else
-            echo "IS_STABLE=false" >> $GITHUB_ENV
+            IS_STABLE="false"
+            IS_RC="false"
           fi
 
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "IS_STABLE=$IS_STABLE" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "is_stable=$IS_STABLE" >> "$GITHUB_OUTPUT"
+          echo "is_rc=$IS_RC" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "pretend_version=$PRETEND_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build package
+        env:
+          PRETEND_VERSION: ${{ steps.get_version.outputs.pretend_version }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
-          # Force clean version
-          export SETUPTOOLS_SCM_PRETEND_VERSION=$VERSION
-          pip install build
-          python -m build
+          if [[ "$GITHUB_REF" == refs/tags/v* || -n "$PRETEND_VERSION" ]]; then
+            SETUPTOOLS_SCM_PRETEND_VERSION="$PRETEND_VERSION" python -m build
+          else
+            python -m build
+          fi
 
       - name: Check dist
         run: |
-          ls -alh
+          ls -alh dist
           twine check dist/*
 
       - name: Verify wheel contents
         run: |
-          unzip -l dist/*.whl
+          set -o pipefail
+          wheel_listing="$(unzip -Z1 dist/*.whl)"
+          for required_file in \
+            "mailgun/__init__.py" \
+            "mailgun/_httpx_compat.py" \
+            "mailgun/_json.py" \
+            "mailgun/_version.py" \
+            "mailgun/builders.py" \
+            "mailgun/client.py" \
+            "mailgun/client.pyi" \
+            "mailgun/config.py" \
+            "mailgun/endpoints.py" \
+            "mailgun/endpoints.pyi" \
+            "mailgun/filters.py" \
+            "mailgun/logger.py" \
+            "mailgun/py.typed" \
+            "mailgun/routes.py" \
+            "mailgun/security.py" \
+            "mailgun/testing.py" \
+            "mailgun/types.py" \
+            "mailgun/webhooks.py" \
+            "mailgun/ext/__init__.py" \
+            "mailgun/ext/pydantic/__init__.py" \
+            "mailgun/ext/pydantic/models.py" \
+            "mailgun/handlers/__init__.py" \
+            "mailgun/handlers/bounce_classification_handler.py" \
+            "mailgun/handlers/default_handler.py" \
+            "mailgun/handlers/domains_handler.py" \
+            "mailgun/handlers/email_validation_handler.py" \
+            "mailgun/handlers/error_handler.py" \
+            "mailgun/handlers/inbox_placement_handler.py" \
+            "mailgun/handlers/ip_pools_handler.py" \
+            "mailgun/handlers/ips_handler.py" \
+            "mailgun/handlers/keys_handler.py" \
+            "mailgun/handlers/mailinglists_handler.py" \
+            "mailgun/handlers/messages_handler.py" \
+            "mailgun/handlers/metrics_handler.py" \
+            "mailgun/handlers/routes_handler.py" \
+            "mailgun/handlers/suppressions_handler.py" \
+            "mailgun/handlers/tags_handler.py" \
+            "mailgun/handlers/templates_handler.py" \
+            "mailgun/handlers/users_handler.py"
+          do
+            echo "$wheel_listing" | grep -Fxq "$required_file" || {
+              echo "Missing expected file in wheel: $required_file" >&2
+              exit 1
+            }
+          done
 
-      # Always publish to TestPyPI for all tags and releases
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-artifacts
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Generate CycloneDX 1.5 SBOM
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
+        run: |
+          mkdir -p sbom
+          python -m venv .sbom-tool-venv
+          python -m venv --without-pip .sbom-target-venv
+          .sbom-tool-venv/bin/pip install --no-cache-dir cyclonedx-bom pip
+          .sbom-tool-venv/bin/pip --python .sbom-target-venv/bin/python install --no-cache-dir dist/*.whl
+          .sbom-tool-venv/bin/cyclonedx-py environment .sbom-target-venv/bin/python \
+            --pyproject pyproject.toml \
+            --mc-type library \
+            --sv 1.5 \
+            --of JSON \
+            --output-reproducible \
+            -o "sbom/mailgun-${VERSION}.cdx.json"
+          python -c '
+          import json, os, pathlib
+          ver = os.environ["VERSION"]
+          sbom_path = pathlib.Path(f"sbom/mailgun-{ver}.cdx.json")
+          doc = json.loads(sbom_path.read_text(encoding="utf-8"))
+          comp = doc.setdefault("metadata", {}).setdefault("component", {})
+          comp["version"] = ver
+          comp["purl"] = f"pkg:pypi/mailgun@{ver}"
+          sbom_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+          '
+          rm -rf .sbom-tool-venv .sbom-target-venv
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-artifacts
+          path: sbom/*.cdx.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Generate SLSA v1.2 build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*
+            sbom/*.cdx.json
+
+  # Always publish to TestPyPI for all tags, releases, and manual triggers
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download verified distribution artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-artifacts
+          path: dist
+
       - name: Publish to TestPyPI
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # release/v1
         with:
@@ -84,12 +219,39 @@ jobs:
           skip-existing: true
           verbose: true
 
-      #
+  publish:
+    name: Publish to PyPI
+    needs: build
+    if: github.event_name == 'release' && needs.build.outputs.is_stable == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # OIDC trusted publishing readiness
+      attestations: write  # Required for PEP 740 attestations
+      contents: write  # Required to attach CycloneDX SBOM to GitHub Release
+
+    steps:
+      - name: Download verified distribution artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-artifacts
+          path: dist
+
+      - name: Download SBOM artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-artifacts
+          path: sbom
+
       - name: Publish to PyPI
-        # TODO: Enable '&& env.IS_STABLE == 'true' only publish to PyPI for stable GitHub releases (no RC/alpha/beta)
-        if: github.event_name == 'release' #&& env.IS_STABLE == 'true'
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # release/v1
         with:
           user: __token__
           password: ${{ secrets.PYPI_API_TOKEN }}
           verbose: true
+
+      - name: Attach SBOM to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" sbom/*.cdx.json --repo "$GH_REPO" --clobber

@@ -6,10 +6,22 @@ import os
 import unittest
 from typing import Any
 
+import pytest
+
 from mailgun.client import AsyncClient, Client
 from mailgun.handlers.error_handler import ApiError
 
 
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        not (os.environ.get("APIKEY") and os.environ.get("DOMAIN")),
+        reason="APIKEY and DOMAIN environment variables are required for live network tests.",
+    ),
+]
+
+
+@pytest.mark.xdist_group("live_webhooks")
 class CoverageIntegrationTests(unittest.TestCase):
     """Sync integration tests targeting missing coverage branches."""
 
@@ -114,6 +126,7 @@ class CoverageIntegrationTests(unittest.TestCase):
         self.assertIn("[REDACTED]", output)
 
 
+@pytest.mark.xdist_group("live_domains")
 class AsyncCoverageIntegrationTests(unittest.IsolatedAsyncioTestCase):
     """Async integration tests targeting missing coverage branches."""
 

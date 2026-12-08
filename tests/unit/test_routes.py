@@ -175,3 +175,28 @@ class TestRoutingEngine(unittest.TestCase):
             print(
                 f"\n[ROUTING ENGINE] Successfully validated {len(successful_urls)} routes.",
             )
+
+    @patch("requests.Session.request")
+    def test_users_url_resolutions(self, mock_request: MagicMock) -> None:
+        """Verify all four users endpoint URL resolutions."""
+        mock_request.return_value = MagicMock(status_code=200)
+
+        calls: list[tuple[str, str | None, str]] = [
+            ("users", None, "https://api.mailgun.net/v5/users"),
+            ("users", "me", "https://api.mailgun.net/v5/users/me"),
+            ("users_me", None, "https://api.mailgun.net/v5/users/me"),
+            ("users", "123", "https://api.mailgun.net/v5/users/123"),
+        ]
+        for attr, user_id, expected_url in calls:
+            mock_request.reset_mock()
+            endpoint = getattr(self.client, attr)
+            if user_id is None:
+                endpoint.get()
+            else:
+                endpoint.get(user_id=user_id)
+            target_url = (
+                mock_request.call_args[0][1]
+                if len(mock_request.call_args[0]) > 1
+                else mock_request.call_args[1].get("url")
+            )
+            self.assertEqual(target_url, expected_url)

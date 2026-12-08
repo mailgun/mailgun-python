@@ -1,9 +1,45 @@
 import asyncio
+import importlib.util
+import inspect
 import time
 from unittest.mock import AsyncMock
 from urllib.parse import urlparse
 
 import pytest
+
+from mailgun._httpx_compat import HAS_HTTPX2
+
+
+requires_httpx2 = pytest.mark.skipif(
+    not HAS_HTTPX2,
+    reason="requires mailgun[async] (httpx2)",
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if importlib.util.find_spec("pytest_asyncio") is None:
+        config.addinivalue_line("markers", "asyncio: mark test as asynchronous.")
+    config.addinivalue_line(
+        "markers",
+        "xdist_group: group tests on the same pytest-xdist worker when loadgroup distribution is active.",
+    )
+    if (
+        getattr(config.option, "numprocesses", None)
+        and getattr(config.option, "dist", "load") == "load"
+    ):
+        config.option.dist = "loadgroup"
+
+
+if importlib.util.find_spec("pytest_asyncio") is None:
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
+        if inspect.iscoroutinefunction(pyfuncitem.obj):
+            funcargs = pyfuncitem.funcargs
+            testargs = {arg: funcargs[arg] for arg in pyfuncitem._fixtureinfo.argnames}
+            asyncio.run(pyfuncitem.obj(**testargs))
+            return True
+        return None
 
 
 BASE_URL_V1: str = "https://api.mailgun.net/v1"
