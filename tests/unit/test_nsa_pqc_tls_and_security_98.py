@@ -445,10 +445,13 @@ def test_security_guard_attachment_size_and_webhook_edge_branches(tmp_path: Path
         SecurityGuard.validate_attachment_path(valid_file, safe_base_dir=tmp_path)
 
     # Non-temp file without forbidden components returns resolved path (branch 859->864)
-    other_tmp = tmp_path / "other_tmp"
-    other_tmp.mkdir()
-    with patch("mailgun.security.tempfile.gettempdir", return_value=str(other_tmp)):
-        assert SecurityGuard.validate_attachment_path(valid_file) == valid_file.resolve()
+    safe_non_temp = Path("/opt/mailgun_uploads/ok.txt")
+    with (
+        patch.object(Path, "resolve", side_effect=[safe_non_temp, Path("/opt/mailgun_other_tmp")]),
+        patch.object(Path, "exists", return_value=True),
+        patch.object(Path, "is_file", return_value=True),
+    ):
+        assert SecurityGuard.validate_attachment_path(safe_non_temp) == safe_non_temp
 
     # OSError during check_file_size stat/is_file (lines 881-883)
     with (
