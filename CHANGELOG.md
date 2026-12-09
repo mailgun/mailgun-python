@@ -4,6 +4,12 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-09
+
+### Fixed
+
+- **GitHub Immutable Releases CI/CD (`publish.yml`):** Exported `tag_name` from `build`, added `stage-github-release` (running after `build` and `publish-testpypi` on `v*` stable and RC tag pushes) to create or update a draft GitHub release with `mailgun-<version>.cdx.json` attached before publication, and updated `Attach SBOM to GitHub Release` in `publish` to skip cleanly when the SBOM is already attached or the release is immutable (preventing post-PyPI HTTP 422 failures).
+
 ## [1.11.0] - 2026-12-09
 
 ### Added

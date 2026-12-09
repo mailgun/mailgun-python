@@ -19,6 +19,7 @@ jobs:
       id-token: write
       attestations: write
     outputs:
+      tag_name: ${{ steps.get_version.outputs.tag_name }}
       version: ${{ steps.get_version.outputs.version }}
       is_stable: ${{ steps.get_version.outputs.is_stable }}
       is_rc: ${{ steps.get_version.outputs.is_rc }}
@@ -73,6 +74,7 @@ jobs:
 
           echo "IS_STABLE=$IS_STABLE" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "is_stable=$IS_STABLE" >> "$GITHUB_OUTPUT"
           echo "is_rc=$IS_RC" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -219,6 +221,45 @@ jobs:
           skip-existing: true
           verbose: true
 
+  stage-github-release:
+    name: Stage Draft GitHub Release & SBOM
+    needs: [build, publish-testpypi]
+    if: startsWith(github.ref, 'refs/tags/v') && (needs.build.outputs.is_stable == 'true' || needs.build.outputs.is_rc == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download SBOM artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-artifacts
+          path: sbom
+
+      - name: Stage draft GitHub release with SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ needs.build.outputs.tag_name }}
+          IS_RC: ${{ needs.build.outputs.is_rc }}
+        run: |
+          release_json="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG_NAME\")")"
+          if [[ -z "$release_json" ]]; then
+            args=(--repo "$GH_REPO" --draft --title "$TAG_NAME" --generate-notes)
+            if [[ "$IS_RC" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG_NAME" sbom/*.cdx.json "${args[@]}"
+          else
+            is_draft="$(printf '%s\n' "$release_json" | jq -r '.draft')"
+            is_immutable="$(printf '%s\n' "$release_json" | jq -r '.immutable // false')"
+            if [[ "$is_draft" == "true" ]]; then
+              gh release upload "$TAG_NAME" sbom/*.cdx.json --repo "$GH_REPO" --clobber
+            else
+              echo "::notice::GitHub release $TAG_NAME is already published (immutable=$is_immutable); skipping draft staging."
+            fi
+          fi
+
   publish:
     name: Publish to PyPI
     needs: build
@@ -254,4 +295,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" sbom/*.cdx.json --repo "$GH_REPO" --clobber
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          release_json="$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG")"
+          sbom_name="mailgun-${VERSION}.cdx.json"
+          if printf '%s\n' "$release_json" | jq -e --arg name "$sbom_name" '.assets // [] | any(.name == $name)' >/dev/null; then
+            echo "::notice::SBOM asset $sbom_name is already attached to release $RELEASE_TAG."
+            exit 0
+          fi
+          is_immutable="$(printf '%s\n' "$release_json" | jq -r '.immutable // false')"
+          if [[ "$is_immutable" == "true" ]]; then
+            echo "::warning::Release $RELEASE_TAG is immutable and missing $sbom_name; skipping upload to avoid HTTP 422. Use the tag-triggered draft release workflow to pre-attach SBOM before publishing."
+            exit 0
+          fi
+          gh release upload "$RELEASE_TAG" sbom/*.cdx.json --repo "$GH_REPO" --clobber
