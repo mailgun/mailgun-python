@@ -9,17 +9,17 @@ cd "$REPO_ROOT"
 
 # Format: "max_len:duration_seconds:optional_fuzz_filter"
 STAGES=(
-    "4:60:"
-    "64:1200:"
+    "4:120:"
+    "64:120:"
     "128:300:"
     "512:600:"
-    "1024:600:"
-    "4096:1200:"
-    "16384:1200:"
-    "65536:600:"
+    "1024:1200:"
+    "4096:3600:"
+    "16384:3600:"
+    "65536:1200:"
     "262144:600:"
-    "1048576:300:fuzz_spamguard|fuzz_builders|fuzz_json_and_retry_after|fuzz_pydantic_models"
-    "2000000:300:fuzz_spamguard|fuzz_builders|fuzz_json_and_retry_after|fuzz_pydantic_models"
+    "1048576:600:fuzz_spamguard|fuzz_builders|fuzz_json_and_retry_after|fuzz_pydantic_models"
+    "2000000:600:fuzz_spamguard|fuzz_builders|fuzz_json_and_retry_after|fuzz_pydantic_models"
 )
 
 harvest_recommended_dict() {

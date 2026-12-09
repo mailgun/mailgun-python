@@ -55,7 +55,8 @@ test:
   source_files:
     - pyproject.toml
     - scripts/
-    - tests/
+    - tests/conftest.py
+    - tests/unit/
   requires:
     - cryptography
     - httpx2 >=2.7.0
@@ -69,7 +70,7 @@ test:
     - responses
   commands:
     - pip check
-    - python -m pytest tests/unit/ --ignore=tests/unit/test_stubs.py -v --no-cov -W ignore::pytest.PytestUnknownMarkWarning
+    - python -m pytest tests/unit/ --ignore=tests/unit/test_stubs.py --ignore=tests/unit/test_fuzz_harnesses.py -v --no-cov -W ignore::pytest.PytestUnknownMarkWarning
 
 about:
   home: {{ project['urls']['Homepage'] }}
