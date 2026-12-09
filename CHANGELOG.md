@@ -4,7 +4,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
-## [1.11.0] - Unreleased
+## [1.11.0] - 2026-12-09
 
 ### Added
 
@@ -17,7 +17,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 - **NSA Dec 2026 PQC & ECDSA P-384 TLS Hardening (`SecurityGuard.create_tls_context`):** Added post-quantum hybrid key exchange and P-384+ elliptic curve preference (`allow_256bit_ecc: bool | None = None`, `MAILGUN_TLS_STRICT_PQC=1`) alongside custom CA `ssl_context` / `verify` isolation for sync and async transports.
 - **265-Path OpenAPI Loopback P-384 HTTPS Contract & Behavioral Suite:** Added ephemeral ECDSA P-384 (`SECP384R1` + `SHA-384`) loopback HTTPS contract and behavioral suites (`tests/integration/contracts/`, `tests/integration/local_loopback/`) verifying all 265 OpenAPI paths / 411 operations across `Client` and `AsyncClient`, `429 Retry-After` stream rewind (`BytesIO`, `ChunkedStreamer`), `Idempotency-Key` preservation, webhook HMAC-SHA256 verification, and 1:1 sync/async AST parity.
 - **Quality, Coverage, Mutation & Fuzzing Gates:** Enforced `>=98%` per-file branch coverage (`scripts/check_per_file_coverage.py`), `mutmut` mutation testing (`scripts/run_mutmut_gate.py`), CodeQL hygiene (`scripts/check_codeql_hygiene.py`), and extended ClusterFuzzLite Atheris harnesses (`fuzz_openapi_265_routes.py`, `fuzz_json_and_retry_after.py`, `fuzz_tls_and_attachments.py`) with deterministic `fuzz.dict` harvesting.
-- **Multi-Arch CI, SBOM & Migration Guide:** Added `ubuntu-24.04-arm`, `windows-11-arm` (native ARM64 via `actions/setup-python`), experimental Python `3.15`, and `[async,speedups]`/sync-only verification jobs to `.github/workflows/commit_checks.yaml`; added CycloneDX 1.5 SBOM + SLSA v1.2 build provenance + OIDC-ready permissions to `.github/workflows/publish.yml`; enforced `persist-credentials: false` across CI/security/publish checkout steps; added `explicit_package_bases = true` under `[tool.mypy]` in `pyproject.toml`; added `MIGRATION.md`; and unblocked Conda packaging by removing `httpx2` from mandatory runtime dependencies in `conda.recipe/meta.yaml` and `environment.yaml`.
+- **Multi-Arch CI, SBOM & Migration Guide:** Added `ubuntu-24.04-arm`, `windows-11-arm` (native ARM64 via `actions/setup-python`), Python `3.15`, and `[async,speedups]`/sync-only verification jobs to `.github/workflows/commit_checks.yaml`; added CycloneDX 1.5 SBOM + SLSA v1.2 build provenance + OIDC-ready permissions to `.github/workflows/publish.yml`; enforced `persist-credentials: false` across CI/security/publish checkout steps; added `explicit_package_bases = true` under `[tool.mypy]` in `pyproject.toml`; added `MIGRATION.md`; and unblocked Conda packaging by removing `httpx2` from mandatory runtime dependencies in `conda.recipe/meta.yaml` and `environment.yaml`.
 
 ### Changed
 
@@ -31,6 +31,16 @@ We [keep a changelog.](http://keepachangelog.com/)
 - **Optional `httpx2` Transport:** Sync `Client` now works with `requests` alone; `AsyncClient` / `AsyncEndpoint` raise an actionable `ImportError` recommending `pip install "mailgun[async]"` only when instantiated without `httpx2`.
 - **Routing & Handler Fixes:** Fixed `_get_cached_route_data` longest-prefix matching for multi-word underscore routes (`preview_v2_*`, `reputationanalytics_v2_*`, `ip_pools_*`, `dynamic_pools_*`, `ip_warmups_*`, `ip_whitelist_*`, `maverick_score_*`), `bounce_classification` JSON `Content-Type` headers, `address` validation dispatch through `handle_address_validate`, `domains` `v2` (`x509`) resolution, and `handle_ips` / `handle_ippools` URL segment ordering.
 - **Security & Example Hygiene:** Replaced silent `except Exception: pass` blocks in `mailgun/filters.py` and added explicit `timeout=30` bounds to `openssl` subprocess calls in `mailgun/examples/`.
+
+### Pull Requests Merged
+
+- PR #74: build(deps): Bump the minor-and-patch group with 3 updates.
+- PR #78: Feat/v1.11.0.
+- PR #79: build(deps): Bump oss-fuzz-base/base-builder-python from 21f6fab to a7d264f /.clusterfuzzlite.
+- PR #80: build(deps): Bump the codeql-action group with 3 updates.
+- PR #81: build(deps): Bump ossf/scorecard-action from 2.5.0 to 2.6.0.
+- PR #82: build(deps): Bump pypa/gh-action-pypi-publish from 1.14.2 to 1.14.3.
+- PR #83: Release 1.11.0.
 
 ## [1.10.0] - 2026-10-21
 
@@ -564,6 +574,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 [1.0.2]: https://github.com/mailgun/mailgun-python/releases/tag/v1.0.2
 [1.1.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.1.0
 [1.10.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.10.0
+[1.11.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.11.0
 [1.2.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.2.0
 [1.3.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.3.0
 [1.4.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.4.0
@@ -574,4 +585,4 @@ We [keep a changelog.](http://keepachangelog.com/)
 [1.8.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.8.0
 [1.9.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.9.0
 [1.9.1]: https://github.com/mailgun/mailgun-python/releases/tag/v1.9.1
-[unreleased]: https://github.com/mailgun/mailgun-python/compare/v1.10.0...HEAD
+[unreleased]: https://github.com/mailgun/mailgun-python/compare/v1.11.0...HEAD
