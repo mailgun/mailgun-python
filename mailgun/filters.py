@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import re
+from collections.abc import Mapping
 from typing import Any, Final
 
 
@@ -66,11 +67,11 @@ class RedactingFilter(logging.Filter):
         except Exception:  # ruff: ignore[blind-except]
             return str(data) if isinstance(data, str) else ""
 
-    def _redact_dict(self, data: dict[Any, Any], depth: int) -> dict[Any, Any]:
-        """Recursively sanitize dictionary values.
+    def _redact_dict(self, data: Mapping[Any, Any], depth: int) -> Any:
+        """Recursively sanitize mapping values into a dictionary.
 
         Args:
-            data: The dictionary to sanitize.
+            data: The mapping to sanitize.
             depth: The current recursion depth.
 
         Returns:
@@ -189,7 +190,7 @@ class RedactingFilter(logging.Filter):
             return data
 
         try:
-            if isinstance(data, dict):
+            if isinstance(data, Mapping):
                 return self._redact_dict(data, depth)
             if isinstance(data, list):
                 return self._redact_list(data, depth)
@@ -212,23 +213,35 @@ class RedactingFilter(logging.Filter):
             True to allow the record to be logged.
         """
         try:
-            # 1. Redact primary message (including non-str dict/list payloads)
-            if isinstance(record.msg, str):
-                record.msg = self._redact_str(record.msg)
-            elif record.msg is not None:
-                record.msg = self._deep_redact(record.msg, 0)
-
-            # 2. Redact tuple/dict args WITHOUT changing their types
+            # 1. Redact tuple/mapping args WITHOUT changing formatting semantics
             raw_args: Any = record.args
             if raw_args:
                 if isinstance(raw_args, tuple):
                     record.args = tuple(self._deep_redact(arg, 0) for arg in raw_args)
-                elif isinstance(raw_args, dict):
+                elif isinstance(raw_args, Mapping):
                     record.args = {k: self._deep_redact(v, 0) for k, v in list(raw_args.items())}
                 elif isinstance(raw_args, list):
                     record.args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
                 else:
                     record.args = self._deep_redact(raw_args, 0)
+
+            # 2. Redact cross-boundary format expansions before mutating record.msg
+            cross_boundary_redacted = False
+            if isinstance(record.msg, str) and record.args:
+                with contextlib.suppress(TypeError, ValueError, KeyError):
+                    formatted = record.getMessage()
+                    redacted_formatted = self._redact_str(formatted)
+                    if redacted_formatted != formatted:
+                        record.msg = redacted_formatted
+                        record.args = None
+                        cross_boundary_redacted = True
+
+            # 3. Redact primary message when not already resolved via formatted output
+            if not cross_boundary_redacted:
+                if isinstance(record.msg, str):
+                    record.msg = self._redact_str(record.msg)
+                elif record.msg is not None:
+                    record.msg = self._deep_redact(record.msg, 0)
 
             if record.exc_info and not record.exc_text:
                 with contextlib.suppress(Exception):

@@ -58,11 +58,20 @@ PREFERRED_TLS_GROUPS_STRICT: Final[tuple[str, ...]] = (
     "X448",
 )
 
-ALLOWED_HOSTS: Final = frozenset(
-    {"mailgun.net", "mailgun.org", "mailgun.com", "localhost", "127.0.0.1"},
+PREFERRED_TLS12_CIPHERS: Final[str] = (
+    "ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:!aNULL:!eNULL:!MD5:!3DES:!RC4:!SHA1:!kRSA"
 )
-ALLOWED_SUFFIXES: Final = (".mailgun.net", ".mailgun.org", ".mailgun.com")
-ALLOWED_SCHEMES: Final = frozenset({"https", "http"})
+_LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"localhost", "127.0.0.1", "::1"})
+_ALLOWED_HOSTS: Final[frozenset[str]] = (
+    frozenset({"mailgun.net", "mailgun.org", "mailgun.com"}) | _LOOPBACK_HOSTS
+)
+_ALLOWED_SUFFIXES: Final[tuple[str, ...]] = (".mailgun.net", ".mailgun.org", ".mailgun.com")
+_ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset({"https", "http"})
+
+LOOPBACK_HOSTS: Final[frozenset[str]] = _LOOPBACK_HOSTS
+ALLOWED_HOSTS: Final[frozenset[str]] = _ALLOWED_HOSTS
+ALLOWED_SUFFIXES: Final[tuple[str, ...]] = _ALLOWED_SUFFIXES
+ALLOWED_SCHEMES: Final[frozenset[str]] = _ALLOWED_SCHEMES
 
 
 def _configure_tls_groups(
@@ -129,11 +138,63 @@ def _build_tls_context(
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     if hasattr(ssl, "OP_NO_COMPRESSION"):
         context.options |= ssl.OP_NO_COMPRESSION
+    set_ciphers = getattr(context, "set_ciphers", None)
+    if callable(set_ciphers):
+        with contextlib.suppress(ssl.SSLError, OSError, AttributeError, TypeError):
+            set_ciphers(PREFERRED_TLS12_CIPHERS)
     _configure_tls_groups(
         context,
         allow_256bit_ecc=_resolve_allow_256bit_ecc(allow_256bit_ecc=allow_256bit_ecc),
     )
     return context
+
+
+def _clone_ssl_context(
+    source: ssl.SSLContext,
+    *,
+    ca_bundle: str | None = None,
+) -> ssl.SSLContext:
+    """Clone an SSLContext for isolated per-call mTLS/CA overrides without mutating *source*.
+
+    Returns:
+        ssl.SSLContext: Isolated SSL context preserving *source* TLS settings.
+    """
+    cloned = ssl.SSLContext(source.protocol)
+    cloned.verify_mode = source.verify_mode
+    cloned.check_hostname = source.check_hostname
+    cloned.minimum_version = source.minimum_version
+    cloned.maximum_version = source.maximum_version
+    cloned.options = source.options
+    cloned.verify_flags = source.verify_flags
+
+    set_ciphers = getattr(cloned, "set_ciphers", None)
+    get_ciphers = getattr(source, "get_ciphers", None)
+    if callable(set_ciphers):
+        cipher_names: list[str] = []
+        if callable(get_ciphers):
+            with contextlib.suppress(ssl.SSLError, OSError, AttributeError, TypeError):
+                raw_ciphers = get_ciphers()
+                if isinstance(raw_ciphers, list):
+                    cipher_names = [
+                        str(entry["name"])
+                        for entry in raw_ciphers
+                        if isinstance(entry, dict) and "name" in entry
+                    ]
+        cipher_spec = ":".join(cipher_names) if cipher_names else PREFERRED_TLS12_CIPHERS
+        with contextlib.suppress(ssl.SSLError, OSError, AttributeError, TypeError):
+            set_ciphers(cipher_spec)
+
+    if ca_bundle is not None:
+        cloned.load_verify_locations(cafile=ca_bundle)
+    else:
+        ca_ders = source.get_ca_certs(binary_form=True)
+        if ca_ders:
+            pem_bundle = "\n".join(ssl.DER_cert_to_PEM_cert(der) for der in ca_ders)
+            cloned.load_verify_locations(cadata=pem_bundle)
+        else:
+            cloned.load_default_certs()
+
+    return cloned
 
 
 @functools.lru_cache(maxsize=8)
@@ -238,14 +299,16 @@ class SecureHTTPAdapter(HTTPAdapter):
             conn.ssl_context = self._ssl_context
             conn.ca_certs = None
             conn.ca_cert_dir = None
-        elif isinstance(resolved_verify, str) and cert is None:
+        elif isinstance(resolved_verify, str) and cert is None and self._ssl_context is None:
             conn.ssl_context = SecurityGuard.create_tls_context(ca_bundle=resolved_verify)
             conn.ca_certs = None
             conn.ca_cert_dir = None
         elif isinstance(resolved_verify, str) or cert is not None:
-            isolated_ctx = _build_tls_context(
-                ca_bundle=resolved_verify if isinstance(resolved_verify, str) else None,
-            )
+            ca_bundle = resolved_verify if isinstance(resolved_verify, str) else None
+            if self._ssl_context is not None and isinstance(self._ssl_context, ssl.SSLContext):
+                isolated_ctx = _clone_ssl_context(self._ssl_context, ca_bundle=ca_bundle)
+            else:
+                isolated_ctx = _build_tls_context(ca_bundle=ca_bundle)
             if cert is not None:
                 if isinstance(cert, tuple) and len(cert) == _AUTH_TUPLE_LEN:
                     isolated_ctx.load_cert_chain(certfile=cert[0], keyfile=cert[1])
@@ -279,7 +342,7 @@ class SecurityGuard:
 
     @staticmethod
     def validate_ssl_context(ssl_context: ssl.SSLContext) -> ssl.SSLContext:
-        """Reject insecure custom SSLContext configurations (CWE-295).
+        """Reject insecure custom SSLContext configurations (CWE-295, CWE-326).
 
         Args:
             ssl_context: Custom ``ssl.SSLContext`` instance.
@@ -288,14 +351,34 @@ class SecurityGuard:
             The validated ``ssl.SSLContext`` instance.
 
         Raises:
-            ValueError: If certificate verification or hostname checking is disabled.
+            TypeError: If *ssl_context* is not an ``ssl.SSLContext`` instance.
+            ValueError: If verification, hostname checking, or TLS 1.2+ bounds are violated.
         """
+        if not isinstance(cast("Any", ssl_context), ssl.SSLContext):
+            msg = (
+                "Security Alert: Custom ssl_context must be an ssl.SSLContext instance, "
+                f"got {type(ssl_context).__name__}."
+            )
+            raise TypeError(msg)
         if ssl_context.verify_mode == ssl.CERT_NONE or not ssl_context.check_hostname:
             msg = "Security Alert: Custom ssl_context must enforce certificate verification (CERT_REQUIRED) and check_hostname=True."
             raise ValueError(msg)
+        min_ver = getattr(ssl_context, "minimum_version", None)
+        if min_ver is not None and min_ver < ssl.TLSVersion.TLSv1_2:
+            msg = "Security Alert (CWE-326): Custom ssl_context must enforce minimum_version >= TLSv1_2."
+            raise ValueError(msg)
+        max_ver = getattr(ssl_context, "maximum_version", None)
+        if (
+            max_ver is not None
+            and max_ver != ssl.TLSVersion.MAXIMUM_SUPPORTED
+            and max_ver < ssl.TLSVersion.TLSv1_2
+        ):
+            msg = "Security Alert (CWE-326): Custom ssl_context cannot cap maximum_version below TLSv1_2."
+            raise ValueError(msg)
         return ssl_context
 
-    ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset({"https", "http"})
+    LOOPBACK_HOSTS: Final[frozenset[str]] = _LOOPBACK_HOSTS
+    ALLOWED_SCHEMES: Final[frozenset[str]] = _ALLOWED_SCHEMES
     ALLOWED_HTTP_METHODS: Final[frozenset[str]] = frozenset(
         {"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"},
     )
@@ -305,8 +388,9 @@ class SecurityGuard:
         "mailgun.com",
         "localhost",
         "127.0.0.1",
+        "::1",
     )
-    ALLOWED_SUFFIXES: tuple[str, ...] = (".mailgun.net", ".mailgun.org", ".mailgun.com")
+    ALLOWED_SUFFIXES: Final[tuple[str, ...]] = _ALLOWED_SUFFIXES
     ALLOWED_KWARGS: Final[frozenset[str]] = frozenset({"proxies", "cert"})
     SAFE_KEY_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9_]+$")
     CRLF_SLASH_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\r\n/\\]+")
@@ -371,6 +455,66 @@ class SecurityGuard:
         raise ValueError(msg)
 
     @classmethod
+    def _parse_and_validate_url(
+        cls,
+        raw_url: str,
+        *,
+        allow_implicit_https: bool,
+        reject_control_chars: bool,
+    ) -> tuple[str, str, bool]:
+        """Parse and validate URL scheme, userinfo, and host trust uniformly.
+
+        Returns:
+            tuple[str, str, bool]: ``(normalized_url, hostname, is_trusted_host)``.
+
+        Raises:
+            ValueError: If URL syntax, userinfo, scheme, or cleartext HTTP policy fails.
+        """
+        if reject_control_chars and any(c in raw_url for c in ("\r", "\n", "\t")):
+            raise ValueError("Security Alert (CWE-113): Control characters detected in URL.")
+
+        normalized = raw_url
+        if allow_implicit_https:
+            normalized = normalized.strip().replace("\r", "").replace("\n", "")
+            if normalized.startswith("//"):
+                msg = "Security Alert (CWE-918): Protocol-relative URLs ('//host') are forbidden."
+                raise ValueError(msg)
+
+        try:
+            parsed = urlparse(normalized)
+            if allow_implicit_https and not parsed.scheme:
+                normalized = f"https://{normalized}"
+                parsed = urlparse(normalized)
+            hostname = (parsed.hostname or "").lower()
+            scheme = (parsed.scheme or "").lower()
+        except ValueError as err:
+            raise ValueError("Security Alert: Invalid URL format.") from err
+
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError(
+                "Security Alert (CWE-918): Embedded URL userinfo (user@host) is forbidden.",
+            )
+
+        if not hostname:
+            raise ValueError("Security Alert: Missing hostname in URL.")
+
+        if not scheme or scheme not in cls.ALLOWED_SCHEMES:
+            if "sys" in sys.modules:
+                sys.audit("mailgun.security.ssrf_scheme_violation", scheme)
+            msg = f"Security Alert (CWE-319 / CWE-918): Forbidden URL scheme '{scheme}'."
+            raise ValueError(msg)
+
+        if scheme == "http" and hostname not in cls.LOOPBACK_HOSTS:
+            msg = (
+                "CRITICAL SECURITY (CWE-319): Plaintext HTTP is forbidden; "
+                "cleartext HTTP transmission is prohibited. Use HTTPS."
+            )
+            raise ValueError(msg)
+
+        is_trusted_host = hostname in ALLOWED_HOSTS or hostname.endswith(ALLOWED_SUFFIXES)
+        return normalized, hostname, is_trusted_host
+
+    @classmethod
     def sanitize_api_url(cls, raw_url: str) -> str:
         """Sanitize and validate the base API URL to prevent SSRF and Cleartext transmission.
 
@@ -379,42 +523,19 @@ class SecurityGuard:
 
         Returns:
             The sanitized URL string without a trailing slash.
-
-        Raises:
-            ValueError: If the URL uses prohibited cleartext HTTP (CWE-319) or protocol-relative ``//host``.
         """
-        raw_url = raw_url.strip().replace("\r", "").replace("\n", "")
-        if raw_url.startswith("//"):
-            msg = "Security Alert (CWE-918): Protocol-relative URLs ('//host') are forbidden."
-            raise ValueError(msg)
-        parsed = urlparse(raw_url)
-
-        if not parsed.scheme:
-            raw_url = f"https://{raw_url}"
-            parsed = urlparse(raw_url)
-
-        if parsed.scheme not in cls.ALLOWED_SCHEMES:
-            msg = f"Security Alert (CWE-918): Forbidden URL scheme '{parsed.scheme}'."
-            raise ValueError(msg)
-
-        if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1"}:
-            msg = (
-                "CRITICAL SECURITY: Cleartext HTTP transmission is prohibited (CWE-319). Use HTTPS."
-            )
-            raise ValueError(msg)  # Fail Closed
-
-        hostname = parsed.hostname or ""
-        is_valid_host = any(
-            hostname == allowed or hostname.endswith(f".{allowed}")
-            for allowed in cls.ALLOWED_API_HOSTS
+        normalized, hostname, is_trusted_host = cls._parse_and_validate_url(
+            raw_url,
+            allow_implicit_https=True,
+            reject_control_chars=False,
         )
-        if not is_valid_host:
+        if not is_trusted_host:
             msg = (
                 f"SECURITY WARNING: Invalid API host '{hostname}'. Ensure this is a trusted proxy."
             )
             logger.warning(msg)
 
-        return raw_url.rstrip("/")
+        return normalized.rstrip("/")
 
     @classmethod
     def validate_auth(cls, auth: tuple[str, str] | None) -> tuple[str, str] | None:
@@ -743,37 +864,11 @@ class SecurityGuard:
         Raises:
             ValueError: If the URL scheme, host, control characters, or userinfo is invalid.
         """
-        if any(c in url for c in ("\r", "\n", "\t")):
-            raise ValueError("Security Alert (CWE-113): Control characters detected in URL.")
-
-        try:
-            parsed = urlparse(url)
-            hostname = (parsed.hostname or "").lower()
-            scheme = (parsed.scheme or "").lower()
-        except ValueError as err:
-            raise ValueError("Security Alert: Invalid URL format.") from err
-
-        if parsed.username is not None or parsed.password is not None:
-            raise ValueError(
-                "Security Alert (CWE-918): Embedded URL userinfo (user@host) is forbidden.",
-            )
-
-        if not hostname:
-            raise ValueError("Security Alert: Missing hostname in URL.")
-
-        if not scheme or scheme not in ALLOWED_SCHEMES:
-            if "sys" in sys.modules:
-                sys.audit("mailgun.security.ssrf_scheme_violation", scheme)
-            msg = f"Security Alert (CWE-319): Forbidden URL scheme '{scheme}'."
-            raise ValueError(msg)
-
-        if scheme == "http" and hostname not in {"localhost", "127.0.0.1"}:
-            raise ValueError(
-                "Security Alert (CWE-319): Plaintext HTTP is forbidden for external URLs.",
-            )
-
-        is_safe = hostname in ALLOWED_HOSTS or hostname.endswith(ALLOWED_SUFFIXES)
-
+        _, hostname, is_safe = SecurityGuard._parse_and_validate_url(
+            url,
+            allow_implicit_https=False,
+            reject_control_chars=True,
+        )
         if not is_safe:
             if "sys" in sys.modules:
                 sys.audit("mailgun.security.ssrf_attempt", url)
@@ -1165,15 +1260,16 @@ class SpamGuard:
                 "is_safe": False,
             }
 
-        byte_size = len(html_content.encode("utf-8"))
-        if byte_size > cls.MAX_HTML_SIZE_BYTES:
-            return {
-                "score": 0.0,
-                "issues": [
-                    f"Payload exceeds 100KB ({byte_size / 1024:.1f}KB). Validation aborted.",
-                ],
-                "is_safe": False,
-            }
+        if not html_content.isascii():
+            byte_size = len(html_content.encode("utf-8"))
+            if byte_size > cls.MAX_HTML_SIZE_BYTES:
+                return {
+                    "score": 0.0,
+                    "issues": [
+                        f"Payload exceeds 100KB ({byte_size / 1024:.1f}KB). Validation aborted.",
+                    ],
+                    "is_safe": False,
+                }
 
         # 3. Safe to execute synchronous parsing
         parser = _SpamGuardParser()
