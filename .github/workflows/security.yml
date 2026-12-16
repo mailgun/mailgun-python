@@ -29,6 +29,7 @@ jobs:
       - run: python scripts/check_codeql_hygiene.py
       - run: bandit -c pyproject.toml -r mailgun
       - run: mypy --strict mailgun
+      - run: python scripts/check_openvex.py --vex security/mailgun.openvex.json
 
   semgrep:
     runs-on: ubuntu-latest

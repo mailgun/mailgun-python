@@ -76,6 +76,11 @@ jobs:
       - name: Verify OpenAPI parity
         run: python scripts/verify_openapi_parity.py --allow-missing-specs
 
+      - name: Check 1.x SemVer surface and OpenVEX compliance
+        run: |
+          python scripts/check_semver_surface.py --check
+          python scripts/check_openvex.py --vex security/mailgun.openvex.json
+
       - name: Run Offline Test Suite with Coverage
         run: pytest -v -m "not network" --cov=mailgun --cov-report=json
 
@@ -149,5 +154,39 @@ jobs:
       - name: Verify OpenAPI parity
         run: python scripts/verify_openapi_parity.py --allow-missing-specs
 
+      - name: Check 1.x SemVer surface and OpenVEX compliance
+        run: |
+          python scripts/check_semver_surface.py --check
+          python scripts/check_openvex.py --vex security/mailgun.openvex.json
+
       - name: Run Offline Test Suite
         run: pytest -v -m "not network" tests/unit/ tests/regression/ tests/property/ tests/test_boot.py
+
+  free-threaded:
+    name: Free-Threaded Python 3.14t
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14t'
+          cache: 'pip'
+
+      - name: Install package with [async] and verification tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[async]"
+          pip install pytest pytest-asyncio responses pyfakefs hypothesis slotscheck
+
+      - name: Run slotscheck, SemVer, and OpenVEX gates
+        run: |
+          slotscheck mailgun
+          python scripts/check_semver_surface.py --check
+          python scripts/check_openvex.py --vex security/mailgun.openvex.json
+
+      - name: Run Offline Test Suite on 3.14t
+        run: pytest -v -m "not network" tests/unit/ tests/property/ tests/regression/ tests/test_boot.py

@@ -171,16 +171,13 @@ jobs:
             --of JSON \
             --output-reproducible \
             -o "sbom/mailgun-${VERSION}.cdx.json"
-          python -c '
-          import json, os, pathlib
-          ver = os.environ["VERSION"]
-          sbom_path = pathlib.Path(f"sbom/mailgun-{ver}.cdx.json")
-          doc = json.loads(sbom_path.read_text(encoding="utf-8"))
-          comp = doc.setdefault("metadata", {}).setdefault("component", {})
-          comp["version"] = ver
-          comp["purl"] = f"pkg:pypi/mailgun@{ver}"
-          sbom_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-          '
+          python scripts/stamp_sbom.py \
+            --sbom "sbom/mailgun-${VERSION}.cdx.json" \
+            --name mailgun \
+            --version "$VERSION"
+          python scripts/check_openvex.py \
+            --vex security/mailgun.openvex.json \
+            --sbom "sbom/mailgun-${VERSION}.cdx.json"
           rm -rf .sbom-tool-venv .sbom-target-venv
 
       - name: Upload SBOM artifact
@@ -243,7 +240,7 @@ jobs:
           TAG_NAME: ${{ needs.build.outputs.tag_name }}
           IS_RC: ${{ needs.build.outputs.is_rc }}
         run: |
-          release_json="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG_NAME\")")"
+          release_json="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG_NAME\")")"
           if [[ -z "$release_json" ]]; then
             args=(--repo "$GH_REPO" --draft --title "$TAG_NAME" --generate-notes)
             if [[ "$IS_RC" == "true" ]]; then

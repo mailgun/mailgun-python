@@ -1,0 +1,34 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/mailgun/mailgun-python/security/mailgun.openvex.json",
+  "author": "Mailgun Python SDK Maintainers",
+  "timestamp": "2026-04-01T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CERT-VU-691395",
+        "aliases": [
+          "PYSEC-2026-4403",
+          "PYSEC-2026-4404",
+          "PYSEC-2026-4405",
+          "PYSEC-2026-4406"
+        ],
+        "description": "orjson <= 3.13.0 JSON serialization/deserialization vulnerabilities"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/mailgun",
+          "subcomponents": [
+            {
+              "@id": "pkg:pypi/orjson"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "inline_mitigations_already_exist",
+      "impact_statement": "mailgun._json quarantines orjson <= 3.13.0 at import time (MIN_SAFE_ORJSON_VERSION = (3, 13, 1)) and falls back to stdlib json (allow_nan=False). optional-dependencies.speedups is empty."
+    }
+  ]
+}

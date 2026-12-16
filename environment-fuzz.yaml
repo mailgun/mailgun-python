@@ -12,4 +12,3 @@ dependencies:
   - pytest >=9.0.3
   - pip:
       - atheris >=2.3.0
-      - orjson >=3.10.0

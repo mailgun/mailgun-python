@@ -48,7 +48,6 @@ dependencies:
       - docconvert
       - mdformat
       - mutmut >=3.8.0
-      - orjson >=3.10.0
       - pip-audit
       - pystra
       - pyment >=0.3.3

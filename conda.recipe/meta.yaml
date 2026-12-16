@@ -37,6 +37,7 @@ requirements:
     - requests >=2.33.0
   run_constrained:
     - httpx2 >=2.7.0
+    - orjson >=3.13.1
     - pydantic >=2.13.4
 
 test:
