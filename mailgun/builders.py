@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 import mimetypes
 from contextlib import suppress
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Self, Union
 
+from mailgun._json import dumps as json_dumps
+from mailgun.handlers.error_handler import DeliverabilityError
 from mailgun.security import IdempotencyGuard, SecurityGuard, SpamGuard, SpamReport
 
 
@@ -53,9 +53,7 @@ class ChunkedStreamer:
         if chunk_size <= 0:
             raise ValueError("chunk_size must be a strictly positive integer.")
 
-        # Provide a secure default base directory (e.g., current working directory) if None is passed
-        resolved_base_dir = safe_base_dir if safe_base_dir is not None else Path.cwd()
-        safe_path = SecurityGuard.validate_attachment_path(file_path, resolved_base_dir)
+        safe_path = SecurityGuard.validate_attachment_path(file_path, safe_base_dir)
 
         self._file_path = str(safe_path)
         self.chunk_size = chunk_size
@@ -142,6 +140,8 @@ class ChunkedStreamer:
         Yields:
             Sequential byte chunks of the file payload.
         """
+        import asyncio  # ruff: ignore[import-outside-top-level]
+
         try:
             if self._file is None:
                 # Offload the blocking open() call to a thread pool
@@ -183,12 +183,14 @@ class ChunkedStreamer:
         return Path(self._file_path).name
 
 
-class MailgunMessageBuilder:
+class MailgunMessageBuilder:  # ruff: ignore[too-many-public-methods]
     """Fluent builder for constructing Mailgun Send API payloads.
 
     Mitigates configuration errors by abstracting Mailgun's custom prefix
     syntax (h:, v:, o:) and handling attachment structures.
     """
+
+    __slots__ = ("_domain", "_files", "_idempotency_safe", "_payload")
 
     def __init__(self, from_email: str) -> None:
         """Initialize the builder with a sender email."""
@@ -280,7 +282,7 @@ class MailgunMessageBuilder:
         SecurityGuard.validate_no_control_characters(key, "Custom Variable Key")
         # Complex types must be serialized
         if isinstance(value, (dict, list)):
-            safe_val = json.dumps(value, separators=(",", ":"), default=str)
+            safe_val = json_dumps(value)
         else:
             safe_val = str(value)
             SecurityGuard.validate_no_control_characters(safe_val, "Custom Variable Value")
@@ -321,9 +323,7 @@ class MailgunMessageBuilder:
         Returns:
             Tuple of validated file path and resolved MIME content type.
         """
-        path = Path(file_path)
-        if safe_base_dir:
-            path = SecurityGuard.validate_attachment_path(path, safe_base_dir)
+        path = SecurityGuard.validate_attachment_path(file_path, safe_base_dir)
         SecurityGuard.check_file_size(path)
         content_type, _ = mimetypes.guess_type(str(path))
         return path, content_type or "application/octet-stream"
@@ -356,7 +356,7 @@ class MailgunMessageBuilder:
 
         Args:
             file_path: Path to the target file.
-            safe_base_dir: Guardrail directory to prevent Path Traversal (defaults to ``Path.cwd()`` in ``ChunkedStreamer`` when ``None``).
+            safe_base_dir: Guardrail directory to prevent Path Traversal (uses default zero-trust validation when ``None``).
             chunk_size: Bytes to read per iteration (default 512KB).
 
         Returns:
@@ -417,7 +417,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["t:variables"] = json.dumps(variables, separators=(",", ":"), default=str)
+        self._payload["t:variables"] = json_dumps(variables)
         return self
 
     def set_recipient_variables(self, variables: dict[str, dict[str, Any]]) -> Self:
@@ -429,11 +429,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["recipient-variables"] = json.dumps(
-            variables,
-            separators=(",", ":"),
-            default=str,
-        )
+        self._payload["recipient-variables"] = json_dumps(variables)
         return self
 
     def check_deliverability(self) -> dict[str, float | list[str] | bool] | SpamReport:
@@ -447,6 +443,29 @@ class MailgunMessageBuilder:
             return {"score": 100.0, "issues": ["No HTML content to analyze."], "is_safe": True}
 
         return SpamGuard.check_html(html_payload)
+
+    def assert_deliverable(self, min_score: float = 80.0) -> Self:
+        """Enforce local SpamGuard deliverability threshold before sending.
+
+        Args:
+            min_score: Minimum acceptable deliverability score (default ``80.0``).
+
+        Returns:
+            The builder instance for fluent call chaining.
+
+        Raises:
+            DeliverabilityError: If the score is below ``min_score`` or critical issues exist.
+        """
+        report = self.check_deliverability()
+        raw_score = report["score"]
+        score = float(raw_score) if isinstance(raw_score, (int, float)) else 0.0
+        raw_issues = report["issues"]
+        issues = [str(item) for item in raw_issues] if isinstance(raw_issues, list) else []
+        is_safe = bool(report["is_safe"])
+        has_critical = any("CRITICAL" in issue for issue in issues)
+        if score < min_score or not is_safe or has_critical:
+            raise DeliverabilityError(score=score, issues=issues)
+        return self
 
     def set_idempotency_safe(self, *, safe: bool = True) -> Self:
         """Enable or disable automatic idempotency key generation.
@@ -494,6 +513,8 @@ class MailgunTemplateBuilder:
     Works identically for both Domain Templates (v3) and Account Templates (v4)
     as the underlying multipart/form-data payload schema is exactly the same.
     """
+
+    __slots__ = ("_payload",)
 
     def __init__(self, name: str | None = None) -> None:
         """Initialize the builder.
@@ -577,7 +598,7 @@ class MailgunTemplateBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["headers"] = json.dumps(headers, separators=(",", ":"), default=str)
+        self._payload["headers"] = json_dumps(headers)
         return self
 
     def set_copy_requests(self, requests_list: list[dict[str, str]]) -> Self:

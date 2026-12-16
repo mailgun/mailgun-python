@@ -1,13 +1,10 @@
 # mypy: disable-error-code="untyped-decorator"
 
-import re
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-
-# CWE-113: Strict detection of ASCII control characters (including CR/LF)
-_CTRL_CHAR_REGEX = re.compile(r"[\x00-\x1f\x7f]")
+from mailgun.security import _CONTROL_CHAR_RE as _CTRL_CHAR_REGEX
 
 
 def _is_valid_email_addr(addr: str) -> bool:
@@ -134,10 +131,10 @@ class SendMessageSchema(BaseModel):
             ValueError: If an unknown prefix or CRLF injection sequence is detected.
         """
         for key, val in v.items():
-            if not key.startswith(("v:", "h:", "o:")):
+            if not key.startswith(("v:", "h:", "o:", "t:")):
                 msg = (
                     f"Unknown custom parameter '{key}'. "
-                    "Mailgun specific options must start with 'v:', 'h:', or 'o:'"
+                    "Mailgun specific options must start with 'v:', 'h:', 'o:', or 't:'"
                 )
                 raise ValueError(msg)
 

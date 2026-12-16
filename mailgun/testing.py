@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import threading
 from collections.abc import Generator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, Self, cast
@@ -31,6 +32,39 @@ def _default_mock_payload(message: str = "Queued. Thank you.") -> dict[str, Any]
         "message": message,
         "items": [],
     }
+
+
+def _safe_copy(value: Any) -> Any:
+    try:
+        return copy.deepcopy(value)
+    except (TypeError, copy.Error):
+        if isinstance(value, Mapping):
+            return {k: _safe_copy(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [_safe_copy(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(_safe_copy(item) for item in value)
+        return value
+
+
+def _build_mock_response(
+    response: MockResponse | None = None,
+    *,
+    status_code: int = 200,
+    payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    url: str = "https://api.mailgun.net/v3/mock",
+    text: str = "",
+) -> MockResponse:
+    if response is not None:
+        return response
+    return MockResponse(
+        status_code=status_code,
+        _payload=dict(payload) if payload is not None else _default_mock_payload(),
+        headers=dict(headers) if headers is not None else {"Content-Type": "application/json"},
+        url=url,
+        text=text,
+    )
 
 
 class _ResolvedAwaitable:
@@ -202,22 +236,23 @@ class MockEndpoint:
             resolved_headers = extra_kwargs.pop("headers")
 
         recorded_data = (
-            copy.deepcopy(dict(data))
+            _safe_copy(dict(data))
             if isinstance(data, Mapping) and type(data) is not dict
-            else copy.deepcopy(data)
+            else _safe_copy(data)
         )
         record: dict[str, Any] = {
             "endpoint": self.name,
             "method": method,
             "domain": domain,
             "data": recorded_data,
-            "filters": copy.deepcopy(dict(filters)) if filters is not None else None,
+            "filters": _safe_copy(dict(filters)) if filters is not None else None,
             "headers": dict(resolved_headers) if resolved_headers is not None else None,
             "files": files,
-            "kwargs": copy.deepcopy(extra_kwargs),
+            "kwargs": _safe_copy(extra_kwargs),
         }
-        self.client.sent_requests.append(record)
-        return self._next_response(method)
+        with self.client._lock:  # ruff: ignore[private-member-access]
+            self.client.sent_requests.append(record)
+            return self._next_response(method)
 
     def get(
         self,
@@ -301,10 +336,6 @@ class MockEndpoint:
     def delete(
         self,
         domain: str | None = None,
-        *,
-        data: Any | None = None,
-        filters: Mapping[str, Any] | None = None,
-        headers: Mapping[str, str] | None = None,
         **kwargs: Any,
     ) -> MockResponse:
         """Record a mock DELETE request and return a synthetic response.
@@ -312,6 +343,9 @@ class MockEndpoint:
         Returns:
             MockResponse: In-memory mock HTTP response.
         """
+        data = kwargs.pop("data", None)
+        filters = kwargs.pop("filters", None)
+        headers = kwargs.pop("headers", None)
         return self._record(
             "DELETE",
             domain=domain,
@@ -359,6 +393,7 @@ class MockMailgunClient:
     user_agent: str | None = field(default=None, kw_only=True)
     warn_unclosed: bool = field(default=True, kw_only=True)
     config: Config = field(init=False, repr=False)
+    _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
     def __post_init__(self) -> None:
         """Populate a real ``Config`` instance matching ``Client.config``."""
@@ -368,6 +403,28 @@ class MockMailgunClient:
             retry_policy=self.retry_policy,
             user_agent=self.user_agent,
         )
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> MockMailgunClient:
+        """Return a thread-safe deep copy with a fresh re-entrant lock."""
+        with self._lock:
+            copied = MockMailgunClient(
+                sent_requests=_safe_copy(self.sent_requests),
+                default_status=self.default_status,
+                queued_responses=copy.deepcopy(self.queued_responses, memo),
+                route_responses=copy.deepcopy(self.route_responses, memo),
+                auth=self.auth,
+                api_url=self.api_url,
+                timeout=copy.deepcopy(self.timeout, memo),
+                dry_run=self.dry_run,
+                retry_policy=copy.deepcopy(self.retry_policy, memo),
+                ssl_context=_safe_copy(self.ssl_context),
+                client_kwargs=_safe_copy(self.client_kwargs),
+                trust_env=self.trust_env,
+                user_agent=self.user_agent,
+                warn_unclosed=self.warn_unclosed,
+            )
+            memo[id(self)] = copied
+            return copied
 
     def enqueue_response(
         self,
@@ -384,21 +441,69 @@ class MockMailgunClient:
         Returns:
             MockResponse: The queued mock response instance.
         """
-        queued = (
-            response
-            if response is not None
-            else MockResponse(
-                status_code=status_code,
-                _payload=dict(payload) if payload is not None else _default_mock_payload(),
-                headers=(
-                    dict(headers) if headers is not None else {"Content-Type": "application/json"}
-                ),
-                url=url,
-                text=text,
-            )
+        queued = _build_mock_response(
+            response,
+            status_code=status_code,
+            payload=payload,
+            headers=headers,
+            url=url,
+            text=text,
         )
-        self.queued_responses.append(queued)
+        with self._lock:
+            self.queued_responses.append(queued)
         return queued
+
+    def set_route_response(
+        self,
+        endpoint: str,
+        response: MockResponse | None = None,
+        *,
+        method: str | None = None,
+        status_code: int = 200,
+        payload: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        url: str = "https://api.mailgun.net/v3/mock",
+        text: str = "",
+    ) -> MockResponse:
+        """Register a synthetic response for *endpoint* (and optional HTTP *method*).
+
+        Returns:
+            MockResponse: The registered mock response instance.
+        """
+        route_resp = _build_mock_response(
+            response,
+            status_code=status_code,
+            payload=payload,
+            headers=headers,
+            url=url,
+            text=text,
+        )
+        key: str | tuple[str, str] = (endpoint, method.upper()) if method is not None else endpoint
+        with self._lock:
+            self.route_responses[key] = route_resp
+        return route_resp
+
+    def calls_for(
+        self,
+        endpoint: str,
+        *,
+        method: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return recorded requests matching *endpoint* and optional HTTP *method*."""
+        target_method = method.upper() if method is not None else None
+        with self._lock:
+            return [
+                req
+                for req in self.sent_requests
+                if req["endpoint"] == endpoint
+                and (target_method is None or req["method"] == target_method)
+            ]
+
+    @property
+    def last_request(self) -> dict[str, Any] | None:
+        """Most recently recorded request, or ``None`` if empty."""
+        with self._lock:
+            return self.sent_requests[-1] if self.sent_requests else None
 
     def __getattr__(self, name: str) -> MockEndpoint:
         """Resolve an arbitrary Mailgun endpoint proxy without network I/O.
@@ -407,9 +512,9 @@ class MockMailgunClient:
             MockEndpoint: Recorded endpoint test double bound to this client.
 
         Raises:
-            AttributeError: If ``name`` is a private or dunder attribute.
+            AttributeError: If ``name`` is a private, dunder, or assertion typo attribute.
         """
-        if name.startswith("_"):
+        if name.startswith(("_", "assert_", "assret_")):
             msg = f"'{self.__class__.__name__}' object has no attribute '{name}'"
             raise AttributeError(msg)
         return MockEndpoint(client=self, name=name)
@@ -429,16 +534,19 @@ class MockMailgunClient:
         Returns:
             A redacted string representation of the MockMailgunClient.
         """
+        with self._lock:
+            sent_count = len(self.sent_requests)
         return (
             f"<{self.__class__.__name__} api_url={self.config.api_url!r} "
-            f"sent={len(self.sent_requests)}>"
+            f"sent={sent_count}>"
         )
 
     def reset(self) -> None:
         """Clear recorded requests, queued responses, and route overrides."""
-        self.sent_requests.clear()
-        self.queued_responses.clear()
-        self.route_responses.clear()
+        with self._lock:
+            self.sent_requests.clear()
+            self.queued_responses.clear()
+            self.route_responses.clear()
 
     def close(self) -> None:
         """Close the mock client cleanly (no-op)."""
