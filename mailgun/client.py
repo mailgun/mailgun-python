@@ -16,8 +16,10 @@ Classes:
 
 from __future__ import annotations
 
+import copy
 import difflib
 import ssl
+import threading
 import warnings
 import weakref
 from http import HTTPStatus
@@ -26,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 import requests  # pyright: ignore[reportMissingModuleSource]
 
 from mailgun import routes
-from mailgun._httpx_compat import httpx as httpx2
+from mailgun._httpx_compat import get_httpx2, require_httpx2
 from mailgun.config import Config
 from mailgun.endpoints import AsyncEndpoint, BaseEndpoint, Endpoint
 from mailgun.filters import RedactingFilter
@@ -81,6 +83,39 @@ def _emit_unclosed_warning(active_flag: list[bool], message: str) -> None:
         warnings.warn(message, ResourceWarning, stacklevel=2)
 
 
+def _resolve_httpx2() -> Any:
+    """Resolve optional httpx2 module, honoring test monkeypatches on ``mailgun.client.httpx2``.
+
+    Returns:
+        Any: The imported ``httpx2`` module.
+
+    Raises:
+        ImportError: If the optional ``httpx2`` dependency is not installed.
+    """
+    if "httpx2" in globals():
+        mod = globals()["httpx2"]
+        if mod is None:
+            msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
+            raise ImportError(msg)
+        return mod
+    return require_httpx2()
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily expose ``httpx2`` on ``mailgun.client`` for patch compatibility.
+
+    Returns:
+        Any: The lazily loaded ``httpx2`` module or ``None``.
+
+    Raises:
+        AttributeError: If ``name`` is not ``"httpx2"``.
+    """
+    if name == "httpx2":
+        return get_httpx2()
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
 # ==============================================================================
 # 1. BASE CLASS (Abstract Interface)
 # ==============================================================================
@@ -92,8 +127,10 @@ class BaseClient:
     __slots__ = (
         "__weakref__",
         "_auth_backup",
+        "_endpoint_cache",
         "_finalizer",
         "_finalizer_active",
+        "_lock",
         "_ssl_context",
         "_trust_env",
         "_warn_unclosed",
@@ -135,6 +172,8 @@ class BaseClient:
         )
         self._trust_env: bool = bool(trust_env)
         self._warn_unclosed: bool = bool(warn_unclosed)
+        self._lock = threading.RLock()
+        self._endpoint_cache: dict[str, Any] = {}
         self._finalizer_active: list[bool] = [False]
         self._finalizer: weakref.finalize[..., Any] | None = None
 
@@ -147,16 +186,15 @@ class BaseClient:
                 stacklevel=2,
             )
 
-        if isinstance(kwargs.get("timeout"), int):
+        timeout_arg = kwargs.get("timeout", _DEFAULT_TIMEOUT)
+        if isinstance(timeout_arg, int) and not isinstance(timeout_arg, bool):
             warnings.warn(
                 "Passing an integer for 'timeout' is deprecated. Please pass a "
                 "bipartite tuple (connect_timeout, read_timeout) e.g., (10.0, 60.0).",
                 DeprecationWarning,
                 stacklevel=2,
             )
-        self.timeout: float | tuple[float, float] = _coerce_timeout(
-            kwargs.get("timeout", _DEFAULT_TIMEOUT),
-        )
+        self.timeout: float | tuple[float, float] = _coerce_timeout(timeout_arg)
 
     def __repr__(self) -> str:
         """OWASP Secrets Management: Redact sensitive information from object representation.
@@ -173,6 +211,34 @@ class BaseClient:
             A safe human-readable string representation.
         """
         return f"Mailgun {self.__class__.__name__}"
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+        """Create a deep copy with a fresh ``RLock`` and empty endpoint cache.
+
+        Returns:
+            Self: A deep-copied client instance safe for Python 3.14+ ``RLock``.
+        """
+        cls = self.__class__
+        dup = cls.__new__(cls)
+        memo[id(self)] = dup
+        overrides: dict[str, Any] = {
+            "_endpoint_cache": {},
+            "_finalizer_active": [False],
+            "_lock": threading.RLock(),
+            "_finalizer": None,
+        }
+        for base in cls.__mro__:
+            slots = getattr(base, "__slots__", ())
+            if isinstance(slots, str):
+                slots = (slots,)
+            for slot in slots:
+                if slot == "__weakref__" or slot in overrides:
+                    continue
+                if hasattr(self, slot):
+                    setattr(dup, slot, copy.deepcopy(getattr(self, slot), memo))
+        for slot_name, slot_val in overrides.items():
+            setattr(dup, slot_name, slot_val)
+        return dup
 
     def __dir__(self) -> list[str]:
         """DX: Expose true config endpoints for IDE Introspection.
@@ -283,36 +349,25 @@ class Client(BaseClient):
             **kwargs,
         )
         self._closed: bool = False
-        self._session: requests.Session | None = self._build_resilient_session(
-            trust_env=self._trust_env,
-            ssl_context=self._ssl_context,
-        )
+        self._session: requests.Session | None = self._build_resilient_session()
         if self._warn_unclosed:
             self._arm_finalizer(
                 "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
             )
 
-    @staticmethod
-    def _build_resilient_session(
-        *,
-        trust_env: bool = False,
-        ssl_context: Any | None = None,
-    ) -> requests.Session:
+    def _build_resilient_session(self) -> requests.Session:
         """Set up connection pooling and automatic retries for transient failures.
 
         Returns:
             A configured requests.Session instance.
         """
         session = requests.Session()
-        session.trust_env = trust_env
+        session.trust_env = self._trust_env
 
-        effective_ctx = (
-            ssl_context if ssl_context is not None else SecurityGuard.create_tls_context()
-        )
         adapter = SecureHTTPAdapter(
             pool_connections=100,
             pool_maxsize=100,
-            ssl_context=effective_ctx,
+            ssl_context=self._effective_tls_context(),
         )
         session.mount("https://", adapter)
         session.mount("http://", adapter)
@@ -320,18 +375,18 @@ class Client(BaseClient):
 
     def _ensure_session(self) -> requests.Session:
         """Return the active session, self-healing if previously closed."""
-        if self._closed or self._session is None:
-            self._restore_auth()
-            self._session = self._build_resilient_session(
-                trust_env=self._trust_env,
-                ssl_context=self._ssl_context,
-            )
-            self._closed = False
-            if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
-                self._arm_finalizer(
-                    "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
-                )
-        return self._session
+        if not self._closed and self._session is not None:
+            return self._session
+        with self._lock:
+            if self._closed or self._session is None:
+                self._restore_auth()
+                self._session = self._build_resilient_session()
+                self._closed = False
+                if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
+                    self._arm_finalizer(
+                        "Unclosed Client detected. Please use the client as a context manager or call client.close() explicitly.",
+                    )
+            return self._session
 
     def __getattr__(self, name: str) -> Any:
         """Resolve and return the requested API endpoint instance.
@@ -344,36 +399,47 @@ class Client(BaseClient):
         Returns:
             An endpoint instance configured for the requested route.
         """
-        url, headers = self._get_route_config(name)
-        session = self._ensure_session()
-        endpoint = Endpoint(
-            url=url,
-            headers=headers,
-            auth=self.auth,
-            session=session,
-            timeout=self.timeout,
-            dry_run=self.config.dry_run,
-        )
-        endpoint.retry_policy = getattr(self.config, "retry_policy", None)
-        return endpoint
+        cached = self._endpoint_cache.get(name)
+        if cached is not None:
+            return cached
+
+        with self._lock:
+            cached = self._endpoint_cache.get(name)
+            if cached is not None:
+                return cached
+            url, headers = self._get_route_config(name)
+            session = self._ensure_session()
+            endpoint = Endpoint(
+                url=url,
+                headers=headers,
+                auth=self.auth,
+                session=session,
+                timeout=self.timeout,
+                dry_run=self.config.dry_run,
+            )
+            endpoint.retry_policy = getattr(self.config, "retry_policy", None)
+            self._endpoint_cache[name] = endpoint
+            return endpoint
 
     def close(self) -> None:
         """Close the underlying requests.Session connection pool and purge memory."""
-        self._closed = True
-        self._finalizer_active[0] = False
-        if self._finalizer is not None:
-            self._finalizer.detach()
-        # Safely fetch without triggering AttributeError on unbound slots
-        session = getattr(self, "_session", None)
-        if session:
-            try:
-                # CWE-316: Clear session resources
-                session.auth = None
-                session.headers.clear()
-                session.close()
-            finally:
-                self._session = None
-        self.auth = None
+        with self._lock:
+            self._closed = True
+            self._endpoint_cache.clear()
+            self._finalizer_active[0] = False
+            if self._finalizer is not None:
+                self._finalizer.detach()
+            # Safely fetch without triggering AttributeError on unbound slots
+            session = getattr(self, "_session", None)
+            if session:
+                try:
+                    # CWE-316: Clear session resources
+                    session.auth = None
+                    session.headers.clear()
+                    session.close()
+                finally:
+                    self._session = None
+            self.auth = None
 
     def __enter__(self) -> Self:
         """Enter the synchronous context manager, healing closed sessions if needed.
@@ -447,13 +513,8 @@ class AsyncClient(BaseClient):
             warn_unclosed: Emit ResourceWarning if garbage-collected without closing.
             ssl_context: Optional custom ssl.SSLContext for outbound TLS connections.
             **kwargs: Additional configuration parameters.
-
-        Raises:
-            ImportError: If the optional ``httpx2`` dependency is not installed.
         """
-        if httpx2 is None:
-            msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
-            raise ImportError(msg)
+        _resolve_httpx2()
         super().__init__(
             auth=auth,
             trust_env=trust_env,
@@ -483,19 +544,28 @@ class AsyncClient(BaseClient):
         Returns:
             An endpoint instance configured for the requested route.
         """
-        url, headers = self._get_route_config(name)
-        self._restore_auth()
-        async_client = self._client
-        endpoint = AsyncEndpoint(
-            url=url,
-            headers=headers,
-            auth=self.auth,
-            client=async_client,
-            timeout=self.timeout,
-            dry_run=self.config.dry_run,
-        )
-        endpoint.retry_policy = getattr(self.config, "retry_policy", None)
-        return endpoint
+        cached = self._endpoint_cache.get(name)
+        if cached is not None:
+            return cached
+
+        with self._lock:
+            cached = self._endpoint_cache.get(name)
+            if cached is not None:
+                return cached
+            url, headers = self._get_route_config(name)
+            self._restore_auth()
+            async_client = self._client
+            endpoint = AsyncEndpoint(
+                url=url,
+                headers=headers,
+                auth=self.auth,
+                client=async_client,
+                timeout=self.timeout,
+                dry_run=self.config.dry_run,
+            )
+            endpoint.retry_policy = getattr(self.config, "retry_policy", None)
+            self._endpoint_cache[name] = endpoint
+            return endpoint
 
     @property
     def _client(self) -> _httpx2_mod.AsyncClient:
@@ -503,17 +573,18 @@ class AsyncClient(BaseClient):
 
         Returns:
             The active httpx2.AsyncClient instance.
-
-        Raises:
-            ImportError: If the optional ``httpx2`` dependency is not installed.
         """
         # Assign to a local variable so Pyright can properly narrow the type
         current_client: _httpx2_mod.AsyncClient | None = getattr(self, "_httpx_client", None)
+        if current_client is not None and not current_client.is_closed:
+            return current_client
 
-        if current_client is None or current_client.is_closed:
-            if httpx2 is None:
-                msg = "AsyncClient requires the 'async' extra. Install it with: pip install 'mailgun[async]'"
-                raise ImportError(msg)
+        with self._lock:
+            current_client = getattr(self, "_httpx_client", None)
+            if current_client is not None and not current_client.is_closed:
+                return current_client
+
+            httpx2_mod = _resolve_httpx2()
             self._restore_auth()
 
             # Enforce hardened TLS 1.2+ / PQC-P384 context for httpx (CWE-319 / CWE-295)
@@ -529,16 +600,16 @@ class AsyncClient(BaseClient):
                     kwargs.pop("verify", None)
 
             if "transport" not in kwargs:
-                limits = httpx2.Limits(max_keepalive_connections=100, max_connections=100)
+                limits = httpx2_mod.Limits(max_keepalive_connections=100, max_connections=100)
                 transport_verify = kwargs.pop("verify", effective_ctx)
-                kwargs["transport"] = httpx2.AsyncHTTPTransport(
+                kwargs["transport"] = httpx2_mod.AsyncHTTPTransport(
                     retries=0,
                     limits=limits,
                     verify=transport_verify,
                 )
             kwargs.setdefault("trust_env", self._trust_env)
 
-            created_client: _httpx2_mod.AsyncClient = httpx2.AsyncClient(**kwargs)
+            created_client: _httpx2_mod.AsyncClient = httpx2_mod.AsyncClient(**kwargs)
             self._httpx_client = created_client
             if self._warn_unclosed and (self._finalizer is None or not self._finalizer.alive):
                 self._arm_finalizer(
@@ -548,24 +619,24 @@ class AsyncClient(BaseClient):
                 )
             return created_client
 
-        return current_client
-
     async def aclose(self) -> None:
         """Close the underlying httpx2.AsyncClient and purge memory."""
-        self._finalizer_active[0] = False
-        if self._finalizer is not None:
-            self._finalizer.detach()
-        try:
-            if self._httpx_client:
-                try:
-                    # CWE-316: Clear async session
-                    self._httpx_client.auth = None
-                    self._httpx_client.headers.clear()
-                    await self._httpx_client.aclose()
-                finally:
-                    self._httpx_client = None
-        finally:
-            self.auth = None
+        with self._lock:
+            self._endpoint_cache.clear()
+            self._finalizer_active[0] = False
+            if self._finalizer is not None:
+                self._finalizer.detach()
+            try:
+                if self._httpx_client:
+                    try:
+                        # CWE-316: Clear async session
+                        self._httpx_client.auth = None
+                        self._httpx_client.headers.clear()
+                        await self._httpx_client.aclose()
+                    finally:
+                        self._httpx_client = None
+            finally:
+                self.auth = None
 
     async def __aenter__(self) -> Self:
         """Enter the asynchronous context manager, restoring auth if previously closed.

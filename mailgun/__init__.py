@@ -7,6 +7,7 @@ custom exceptions needed to securely integrate with Mailgun's services.
 from __future__ import annotations
 
 import importlib
+import threading
 from typing import TYPE_CHECKING, Any
 
 
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
         verify_webhook_signature,
     )
 
+    WebhookEvent: Any
+    parse_webhook_batch: Any
     __version__: str
 
 
@@ -46,7 +49,9 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "MockResponse": ("mailgun.testing", "MockResponse"),
     "RouteNotFoundError": ("mailgun.handlers.error_handler", "RouteNotFoundError"),
     "UploadError": ("mailgun.handlers.error_handler", "UploadError"),
+    "WebhookEvent": ("mailgun.webhooks", "WebhookEvent"),
     "WebhookVerificationError": ("mailgun.webhooks", "WebhookVerificationError"),
+    "parse_webhook_batch": ("mailgun.webhooks", "parse_webhook_batch"),
     "parse_webhook_event": ("mailgun.webhooks", "parse_webhook_event"),
     "verify_webhook_payload": ("mailgun.webhooks", "verify_webhook_payload"),
     "verify_webhook_signature": ("mailgun.webhooks", "verify_webhook_signature"),
@@ -66,8 +71,10 @@ __all__ = [
     "MockResponse",
     "RouteNotFoundError",
     "UploadError",
+    "WebhookEvent",
     "WebhookVerificationError",
     "__version__",
+    "parse_webhook_batch",
     "parse_webhook_event",
     "verify_webhook_payload",
     "verify_webhook_signature",
@@ -98,7 +105,9 @@ _SUBMODULE_LOADERS: dict[str, Callable[[], Any]] = {
 
 _LAZY_SUBMODULES: frozenset[str] = frozenset(
     {
+        "_httpx_compat",
         "_json",
+        "_version",
         "builders",
         "client",
         "config",
@@ -115,6 +124,9 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "webhooks",
     },
 )
+
+
+_lazy_attr_lock = threading.RLock()
 
 
 def _import_known_submodule(module_name: str) -> Any:
@@ -143,18 +155,24 @@ def __getattr__(name: str) -> Any:
         AttributeError: If ``name`` is not a public export or lazy submodule.
     """
     if name == "__version__":
-        try:
-            version_mod = _import_known_submodule("mailgun._version")
-            value = version_mod.__version__
-        except ImportError:
-            value = "0.0.0-unknown"
-        globals()[name] = value
-        return value
+        with _lazy_attr_lock:
+            if name in globals():
+                return globals()[name]
+            try:
+                version_mod = _import_known_submodule("mailgun._version")
+                value = version_mod.__version__
+            except ImportError:
+                value = "0.0.0-unknown"
+            globals()[name] = value
+            return value
 
     if name in _LAZY_SUBMODULES:
-        submod = _import_known_submodule(f"mailgun.{name}")
-        globals()[name] = submod
-        return submod
+        with _lazy_attr_lock:
+            if name in globals():
+                return globals()[name]
+            submod = _import_known_submodule(f"mailgun.{name}")
+            globals()[name] = submod
+            return submod
 
     target = _LAZY_EXPORTS.get(name)
     if target is None:
@@ -162,9 +180,12 @@ def __getattr__(name: str) -> Any:
         raise AttributeError(msg)
 
     module_name, attr_name = target
-    value = getattr(_import_known_submodule(module_name), attr_name)
-    globals()[name] = value
-    return value
+    with _lazy_attr_lock:
+        if name in globals():
+            return globals()[name]
+        value = getattr(_import_known_submodule(module_name), attr_name)
+        globals()[name] = value
+        return value
 
 
 def __dir__() -> list[str]:
