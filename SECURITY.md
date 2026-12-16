@@ -4,6 +4,7 @@
 
 | Version  | Supported          |
 | -------- | ------------------ |
+| 1.12.x   | :white_check_mark: |
 | 1.11.x   | :white_check_mark: |
 | < 1.11.0 | :x:                |
 
@@ -71,3 +72,13 @@ In alignment with the [NSA December 2, 2026 Post-Quantum Cryptography advisory](
 - **Strict PQC / P-384 Mode:** Set `MAILGUN_TLS_STRICT_PQC=1` or pass `allow_256bit_ecc=False` to `SecurityGuard.create_tls_context(allow_256bit_ecc=False)` to use `PREFERRED_TLS_GROUPS_STRICT`, omitting standalone 256-bit classical curves (`SecP256r1MLKEM768`, `X25519`, `prime256v1`).
 - **Custom `ssl_context` & Verification Enforcement:** Both `Client(..., ssl_context=...)` and `AsyncClient(..., ssl_context=...)` accept a custom `ssl.SSLContext`. `SecurityGuard.resolve_tls_verify()` strictly rejects `verify=False` and `verify=None` (CWE-295), and `SecureHTTPAdapter.cert_verify()` isolates custom CA/client-cert contexts per connection without mutating shared cached contexts.
 - **Webhook Verification Unaffected:** Mailgun webhook signature verification (`SecurityGuard.verify_webhook`, `mailgun.webhooks`) uses symmetric HMAC-SHA256, which retains 128-bit+ quantum resistance against Grover's algorithm and is unaffected by ECC/asymmetric key-exchange deprecation.
+
+## Security Controls & Vulnerability Attestations (v1.12.0 Reference)
+
+| Control / Advisory | Scope | Mechanism & Enforcement | Verification Artifact |
+| --- | --- | --- | --- |
+| `CERT VU#691395` (`orjson <= 3.13.0`) | Optional `[speedups]` JSON fast-path | `mailgun._json` enforces `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` and transparently falls back to stdlib `json` when `orjson <= 3.13.0` is installed or absent. | `security/mailgun.openvex.json` (`scripts/check_openvex.py`) |
+| TLS 1.2+ AEAD & PQC Hardening (`CWE-295`) | Outbound `Client` & `AsyncClient` | `SecurityGuard.create_tls_context()` enforces `TLSv1_2`, `OP_NO_COMPRESSION`, AEAD-first ciphers, PQC hybrid groups, and rejects `verify=False` / `verify=None`. | `mailgun.security` |
+| Path Traversal Hardening (`CWE-22`) | Domain & URL path segments | `SecurityGuard.sanitize_domain()` applies multi-pass `unquote()`, NFKC normalization, and strict `..` / slash / CRLF rejection. | `mailgun.security` |
+| Webhook Replay & Signature (`CWE-294`) | `mailgun.webhooks` & `SecurityGuard` | Constant-time HMAC-SHA256 verification with 900s default timestamp TTL (`verify_webhook_signature`, `parse_webhook_event`, `parse_webhook_batch`). | `mailgun.webhooks` |
+| Free-Threaded Concurrency (`3.14t`) | Caches & `MockMailgunClient` | Thread-safe locking around `_httpx2_cache`, `_endpoint_cache` singleton resolution, and mock request queues/recordings under Python `3.14t`. | `mailgun.client`, `mailgun.testing` |

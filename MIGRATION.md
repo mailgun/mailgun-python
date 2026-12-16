@@ -1,5 +1,32 @@
 # Migration Guide
 
+## Upgrading from `v1.11.x` to `v1.12.0`
+
+`v1.12.0` is **backward-compatible** with `v1.11.x` while hardening JSON speedups, free-threaded Python `3.14t` concurrency, type-stub decoupling, and webhook/testing ergonomics.
+
+### Summary of `v1.12.0` Changes (Diataxis Reference)
+
+| Area | Change | Impact / Action Required |
+| --- | --- | --- |
+| `[speedups]` (`CERT VU#691395`) | `mailgun._json` quarantines `orjson <= 3.13.0` (`MIN_SAFE_ORJSON_VERSION = (3, 13, 1)`) and falls back to stdlib `json`; attested in `security/mailgun.openvex.json`. | No code change. Upgrade to `orjson >= 3.13.1` when available to re-enable the C fast-path. |
+| Type Stubs (`.pyi` `httpx2` decoupling) | `mailgun/client.pyi` and `mailgun/endpoints.pyi` decouple `httpx2` imports behind `TYPE_CHECKING` / protocol boundaries. | Sync-only `mypy`/`pyright` users no longer need `httpx2` installed to type-check `Client`. |
+| Python `3.14t` Thread Safety | Added thread-safe locking around `_httpx2_cache`, `_endpoint_cache` singleton resolution, and `MockMailgunClient` queues/recordings. | Safe under free-threaded CPython `3.14t` (`--disable-gil`). |
+| TLS 1.2+ AEAD & `CWE-22` Hardening | Enforced TLS 1.2+ AEAD cipher/group defaults and tightened `CWE-22` path traversal sanitization. | Ensure custom proxies/servers support TLS 1.2+ AEAD suites. |
+| Webhooks (`WebhookEvent`, `parse_webhook_batch`) | Added typed `WebhookEvent` model and `parse_webhook_batch()` helper in `mailgun.webhooks` (re-exported lazily from `mailgun`). | Optional adoption for batch webhook ingestion. |
+| Testing (`MockMailgunClient`) | Thread-safe request recording and queued/routed response helpers in `mailgun.testing`. | Drop-in offline testing for sync and async callers. |
+| Handler Consolidation | Consolidated shared route/endpoint dispatch and `BaseEndpoint` `retry_policy` handling across handlers. | Transparent to callers; reduces internal surface area. |
+
+### `WebhookEvent` & `parse_webhook_batch` Example
+
+```python
+from mailgun import WebhookEvent, parse_webhook_batch
+
+events: list[WebhookEvent] = parse_webhook_batch(
+    payload=raw_webhook_payload,
+    signing_key=os.environ["MAILGUN_WEBHOOK_SIGNING_KEY"],
+)
+```
+
 ## Upgrading from `v1.10.x` to `v1.11.0`
 
 `v1.11.0` is **backward-compatible** for all synchronous `Client` callers, builders, and `mailgun.security` imports.

@@ -4,6 +4,34 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+### Release Readiness Summary (`v1.12.0`)
+
+| Category | Component / Gate | Summary |
+| --- | --- | --- |
+| Security & VEX | `mailgun._json`, `security/mailgun.openvex.json` | Quarantined `orjson <= 3.13.0` (`CERT VU#691395`) via `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` with stdlib `json` fallback and OpenVEX attestation. |
+| Transport & Path Safety | `mailgun.security` | Reinforced TLS 1.2+ AEAD cipher/group defaults and `CWE-22` path traversal sanitization. |
+| Concurrency (`3.14t`) | `mailgun._httpx_compat`, `mailgun.client`, `mailgun.testing` | Added thread-safe locking for `_httpx2_cache`, `_endpoint_cache` resolution, and `MockMailgunClient` for free-threaded CPython `3.14t`. |
+| Type Stubs | `mailgun/client.pyi`, `mailgun/endpoints.pyi` | Decoupled `httpx2` from `.pyi` stubs so sync-only type checks pass without `[async]`. |
+| Developer Experience | `mailgun.webhooks`, `mailgun.testing`, `mailgun.handlers` | Added `WebhookEvent`, `parse_webhook_batch()`, `MockMailgunClient` refinements, and handler consolidation. |
+| Build & Docs | `README.md`, `Makefile`, `SECURITY.md`, `MIGRATION.md` | Added 2-row Shields.io badge header, cleaned obsolete `Makefile` targets, wired CI/VEX/SemVer gates, and documented `v1.12.0` upgrades. |
+
+### Added
+
+- **Typed Webhook Batching (`mailgun.webhooks`):** Added `WebhookEvent` and `parse_webhook_batch()` with PEP 562 lazy top-level exports in `mailgun`.
+- **OpenVEX & Release Gates (`security/mailgun.openvex.json`, `Makefile`):** Added OpenVEX attestation for `CERT VU#691395` (`orjson <= 3.13.0`) and wired `lint`, `typecheck`, `check-stubs`, `check-semver`, `check-openvex`, and `check-pr-size` targets in `Makefile`.
+- **Documentation & Badge Verification (`README.md`, `tests/unit/test_v1120_docs_and_badges.py`):** Added a 2-row Shields.io badge header with verified in-document `#anchor` links, Diataxis reference tables in `SECURITY.md`, `MIGRATION.md`, and `CHANGELOG.md`, and unit tests validating all badge URLs and anchors.
+
+### Changed
+
+- **`.pyi` `httpx2` Decoupling (`mailgun/client.pyi`, `mailgun/endpoints.pyi`):** Decoupled optional `httpx2` references in generated `.pyi` stubs so sync-only `Client` consumers can type-check without installing `mailgun[async]`.
+- **Handler Consolidation & `3.14t` Locking:** Consolidated handler dispatch and `BaseEndpoint` `retry_policy` handling, and added thread-safe locking around `_httpx2_cache`, `_endpoint_cache`, and `MockMailgunClient` for Python `3.14t`.
+- **`Makefile` Modernization:** Removed obsolete `black`, `isort`, `flake8`, `pylint`, `refurb`, `docconvert` (`format-docs`), unsafe `release: twine upload`, `mailgun-dev-dev`, and `ENV_VAR` checks in favor of `ruff`, `mypy --strict`, `pyright`, and release gate scripts.
+
+### Security
+
+- **`orjson` `CERT VU#691395` Quarantine (`mailgun._json`):** Enforced `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` with transparent stdlib `json` fallback when `orjson <= 3.13.0` is detected, attested in `security/mailgun.openvex.json`.
+- **TLS 1.2+ AEAD & `CWE-22` Hardening (`mailgun.security`):** Reinforced TLS 1.2+ AEAD cipher/group enforcement and `CWE-22` path traversal checks.
+
 ## [1.11.1] - 2026-12-09
 
 ### Fixed
