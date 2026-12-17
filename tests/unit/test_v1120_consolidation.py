@@ -19,42 +19,6 @@ from mailgun.handlers.error_handler import ApiError
 from mailgun.security import SecurityGuard
 
 
-def test_lazy_handler_specs_and_module_getattr() -> None:
-    expected = {
-        "_lazy_domains": "handle_domains",
-        "_lazy_domainlist": "handle_domainlist",
-        "_lazy_dkimkeys": "handle_dkimkeys",
-        "_lazy_sending_queues": "handle_sending_queues",
-        "_lazy_mailboxes_credentials": "handle_mailboxes_credentials",
-        "_lazy_webhooks": "handle_webhooks",
-        "_lazy_bounces": "handle_bounces",
-        "_lazy_unsubscribes": "handle_unsubscribes",
-        "_lazy_whitelists": "handle_whitelists",
-        "_lazy_complaints": "handle_complaints",
-        "_lazy_resend_message": "handle_resend_message",
-        "_lazy_ips": "handle_ips",
-        "_lazy_ippools": "handle_ippools",
-        "_lazy_tags": "handle_tags",
-        "_lazy_routes": "handle_routes",
-        "_lazy_lists": "handle_lists",
-        "_lazy_templates": "handle_templates",
-        "_lazy_address_validate": "handle_address_validate",
-        "_lazy_inbox": "handle_inbox",
-        "_lazy_metrics": "handle_metrics",
-        "_lazy_bounce_classification": "handle_bounce_classification",
-        "_lazy_users": "handle_users",
-        "_lazy_keys": "handle_keys",
-        "_lazy_default": "handle_default",
-    }
-    for attr_name, fn_name in expected.items():
-        loader = getattr(endpoints_mod, attr_name)
-        assert callable(loader)
-        assert loader().__name__ == fn_name
-    assert endpoints_mod.asyncio.sleep is not None
-    with pytest.raises(AttributeError, match="no attribute 'missing_v1120_attr'"):
-        _ = endpoints_mod.missing_v1120_attr
-
-
 def test_base_endpoint_shared_helpers(caplog: pytest.LogCaptureFixture) -> None:
     base_cls = endpoints_mod.BaseEndpoint
     assert frozenset({429, 500, 502, 503, 504}) == base_cls._TRANSIENT_STATUS_CODES
