@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 import contextlib
+import importlib
 import itertools
 import sys
 import time
@@ -9,6 +9,7 @@ import warnings
 from collections.abc import Mapping
 from functools import lru_cache
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import parse_qs, urlparse
 
@@ -56,182 +57,80 @@ def build_path_from_keys(keys: Iterable[str]) -> str:
     )
 
 
-def _lazy_domains() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_domains
-
-    return handle_domains
-
-
-def _lazy_domainlist() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_domainlist
-
-    return handle_domainlist
-
-
-def _lazy_dkimkeys() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_dkimkeys
-
-    return handle_dkimkeys
-
-
-def _lazy_sending_queues() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_sending_queues
-
-    return handle_sending_queues
-
-
-def _lazy_mailboxes_credentials() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_mailboxes_credentials
-
-    return handle_mailboxes_credentials
-
-
-def _lazy_webhooks() -> Callable[..., str]:
-    from mailgun.handlers.domains_handler import handle_webhooks
-
-    return handle_webhooks
-
-
-def _lazy_bounces() -> Callable[..., str]:
-    from mailgun.handlers.suppressions_handler import handle_bounces
-
-    return handle_bounces
-
-
-def _lazy_unsubscribes() -> Callable[..., str]:
-    from mailgun.handlers.suppressions_handler import handle_unsubscribes
-
-    return handle_unsubscribes
-
-
-def _lazy_whitelists() -> Callable[..., str]:
-    from mailgun.handlers.suppressions_handler import handle_whitelists
-
-    return handle_whitelists
-
-
-def _lazy_complaints() -> Callable[..., str]:
-    from mailgun.handlers.suppressions_handler import handle_complaints
-
-    return handle_complaints
-
-
-def _lazy_resend_message() -> Callable[..., str]:
-    from mailgun.handlers.messages_handler import handle_resend_message
-
-    return handle_resend_message
-
-
-def _lazy_ips() -> Callable[..., str]:
-    from mailgun.handlers.ips_handler import handle_ips
-
-    return handle_ips
-
-
-def _lazy_ippools() -> Callable[..., str]:
-    from mailgun.handlers.ip_pools_handler import handle_ippools
-
-    return handle_ippools
-
-
-def _lazy_tags() -> Callable[..., str]:
-    from mailgun.handlers.tags_handler import handle_tags
-
-    return handle_tags
-
-
-def _lazy_routes() -> Callable[..., str]:
-    from mailgun.handlers.routes_handler import handle_routes
-
-    return handle_routes
-
-
-def _lazy_lists() -> Callable[..., str]:
-    from mailgun.handlers.mailinglists_handler import handle_lists
-
-    return handle_lists
-
-
-def _lazy_templates() -> Callable[..., str]:
-    from mailgun.handlers.templates_handler import handle_templates
-
-    return handle_templates
-
-
-def _lazy_address_validate() -> Callable[..., str]:
-    from mailgun.handlers.email_validation_handler import handle_address_validate
-
-    return handle_address_validate
-
-
-def _lazy_inbox() -> Callable[..., str]:
-    from mailgun.handlers.inbox_placement_handler import handle_inbox
-
-    return handle_inbox
-
-
-def _lazy_metrics() -> Callable[..., str]:
-    from mailgun.handlers.metrics_handler import handle_metrics
-
-    return handle_metrics
-
-
-def _lazy_bounce_classification() -> Callable[..., str]:
-    from mailgun.handlers.bounce_classification_handler import handle_bounce_classification
-
-    return handle_bounce_classification
-
-
-def _lazy_users() -> Callable[..., str]:
-    from mailgun.handlers.users_handler import handle_users
-
-    return handle_users
-
-
-def _lazy_keys() -> Callable[..., str]:
-    from mailgun.handlers.keys_handler import handle_keys
-
-    return handle_keys
-
-
-def _lazy_default() -> Callable[..., str]:
-    from mailgun.handlers.default_handler import handle_default
-
-    return handle_default
-
-
-_HANDLER_LOADERS: Final[dict[str, Callable[[], Callable[..., str]]]] = {
-    "domains": _lazy_domains,
-    "dkim_authority": _lazy_domains,
-    "dkim_selector": _lazy_domains,
-    "web_prefix": _lazy_domains,
-    "domainlist": _lazy_domainlist,
-    "dkim": _lazy_dkimkeys,
-    "sending_queues": _lazy_sending_queues,
-    "mailboxes": _lazy_mailboxes_credentials,
-    "webhooks": _lazy_webhooks,
-    "bounces": _lazy_bounces,
-    "unsubscribes": _lazy_unsubscribes,
-    "whitelists": _lazy_whitelists,
-    "complaints": _lazy_complaints,
-    "resendmessage": _lazy_resend_message,
-    "ips": _lazy_ips,
-    "ip_pools": _lazy_ippools,
-    "tags": _lazy_tags,
-    "routes": _lazy_routes,
-    "lists": _lazy_lists,
-    "templates": _lazy_templates,
-    "address": _lazy_address_validate,
-    "addressvalidate": _lazy_address_validate,
-    "address_bulk": _lazy_address_validate,
-    "address_preview": _lazy_address_validate,
-    "address_validate": _lazy_address_validate,
-    "inbox": _lazy_inbox,
-    "analytics": _lazy_metrics,
-    "bounce-classification": _lazy_bounce_classification,
-    "users": _lazy_users,
-    "keys": _lazy_keys,
-}
+_DEFAULT_HANDLER_SPEC: Final[tuple[str, str]] = (
+    "mailgun.handlers.default_handler",
+    "handle_default",
+)
+
+_HANDLER_SPECS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {
+        "domains": ("mailgun.handlers.domains_handler", "handle_domains"),
+        "dkim_authority": ("mailgun.handlers.domains_handler", "handle_domains"),
+        "dkim_selector": ("mailgun.handlers.domains_handler", "handle_domains"),
+        "web_prefix": ("mailgun.handlers.domains_handler", "handle_domains"),
+        "domainlist": ("mailgun.handlers.domains_handler", "handle_domainlist"),
+        "dkim": ("mailgun.handlers.domains_handler", "handle_dkimkeys"),
+        "sending_queues": ("mailgun.handlers.domains_handler", "handle_sending_queues"),
+        "mailboxes": ("mailgun.handlers.domains_handler", "handle_mailboxes_credentials"),
+        "webhooks": ("mailgun.handlers.domains_handler", "handle_webhooks"),
+        "bounces": ("mailgun.handlers.suppressions_handler", "handle_bounces"),
+        "unsubscribes": ("mailgun.handlers.suppressions_handler", "handle_unsubscribes"),
+        "whitelists": ("mailgun.handlers.suppressions_handler", "handle_whitelists"),
+        "complaints": ("mailgun.handlers.suppressions_handler", "handle_complaints"),
+        "resendmessage": ("mailgun.handlers.messages_handler", "handle_resend_message"),
+        "ips": ("mailgun.handlers.ips_handler", "handle_ips"),
+        "ip_pools": ("mailgun.handlers.ip_pools_handler", "handle_ippools"),
+        "tags": ("mailgun.handlers.tags_handler", "handle_tags"),
+        "routes": ("mailgun.handlers.routes_handler", "handle_routes"),
+        "lists": ("mailgun.handlers.mailinglists_handler", "handle_lists"),
+        "templates": ("mailgun.handlers.templates_handler", "handle_templates"),
+        "address": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
+        "addressvalidate": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
+        "address_bulk": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
+        "address_preview": ("mailgun.handlers.email_validation_handler", "handle_address_validate"),
+        "address_validate": (
+            "mailgun.handlers.email_validation_handler",
+            "handle_address_validate",
+        ),
+        "inbox": ("mailgun.handlers.inbox_placement_handler", "handle_inbox"),
+        "analytics": ("mailgun.handlers.metrics_handler", "handle_metrics"),
+        "bounce-classification": (
+            "mailgun.handlers.bounce_classification_handler",
+            "handle_bounce_classification",
+        ),
+        "users": ("mailgun.handlers.users_handler", "handle_users"),
+        "keys": ("mailgun.handlers.keys_handler", "handle_keys"),
+    }
+)
+
+_LEGACY_LAZY_KEYS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "_lazy_domains": "domains",
+        "_lazy_domainlist": "domainlist",
+        "_lazy_dkimkeys": "dkim",
+        "_lazy_sending_queues": "sending_queues",
+        "_lazy_mailboxes_credentials": "mailboxes",
+        "_lazy_webhooks": "webhooks",
+        "_lazy_bounces": "bounces",
+        "_lazy_unsubscribes": "unsubscribes",
+        "_lazy_whitelists": "whitelists",
+        "_lazy_complaints": "complaints",
+        "_lazy_resend_message": "resendmessage",
+        "_lazy_ips": "ips",
+        "_lazy_ippools": "ip_pools",
+        "_lazy_tags": "tags",
+        "_lazy_routes": "routes",
+        "_lazy_lists": "lists",
+        "_lazy_templates": "templates",
+        "_lazy_address_validate": "address_validate",
+        "_lazy_inbox": "inbox",
+        "_lazy_metrics": "analytics",
+        "_lazy_bounce_classification": "bounce-classification",
+        "_lazy_users": "users",
+        "_lazy_keys": "keys",
+        "_lazy_default": "__default__",
+    }
+)
 
 
 @lru_cache(maxsize=32)
@@ -241,14 +140,39 @@ def _load_handler(endpoint_key: str) -> Callable[..., str]:
     Returns:
         Callable: The specific handler function for the requested endpoint.
     """
-    loader = _HANDLER_LOADERS.get(endpoint_key, _lazy_default)
-    return loader()
+    mod_name, attr_name = _HANDLER_SPECS.get(endpoint_key, _DEFAULT_HANDLER_SPEC)
+    module = importlib.import_module(mod_name)
+    handler: Callable[..., str] = getattr(module, attr_name)
+    return handler
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve deferred module attributes and legacy lazy handler loaders.
+
+    Returns:
+        The resolved ``asyncio`` module or a zero-argument lazy handler loader.
+
+    Raises:
+        AttributeError: If the requested attribute is unknown.
+    """
+    if name == "asyncio":
+        return importlib.import_module("asyncio")
+    endpoint_key = _LEGACY_LAZY_KEYS.get(name)
+    if endpoint_key is not None:
+        return lambda key=endpoint_key: _load_handler(key)
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
 
 
 class BaseEndpoint:
     """Base class for endpoints. Contains methods common for Endpoint and AsyncEndpoint."""
 
     __slots__ = ("_auth", "_timeout", "_url", "dry_run", "headers", "retry_policy")
+
+    _TRANSIENT_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+    _DRY_RUN_BODY: bytes = (
+        b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'
+    )
 
     def __init__(
         self,
@@ -510,6 +434,20 @@ class BaseEndpoint:
         }
         return dict(by_lower.values())
 
+    def _prepare_verb_headers(
+        self,
+        kwargs: dict[str, Any],
+        headers: Any = None,
+    ) -> dict[str, str]:
+        """Apply optional explicit headers into kwargs and merge case-insensitively.
+
+        Returns:
+            A dictionary containing the safely merged headers.
+        """
+        if headers is not None:
+            kwargs["headers"] = headers
+        return self._merge_headers(kwargs)
+
     def _prepare_request(
         self,
         method: str,
@@ -707,6 +645,105 @@ class BaseEndpoint:
             logger.debug(msg, status_code, safe_method.upper(), safe_url_for_log)
 
     @classmethod
+    def _dry_run_payload(
+        cls,
+        safe_method: str,
+        safe_url_for_log: str,
+        *,
+        is_async: bool = False,
+    ) -> bytes:
+        """Log dry-run interception and return the deterministic mock JSON payload.
+
+        Returns:
+            Serialized dry-run mock response body bytes.
+        """
+        mode = "async" if is_async else "sync"
+        logger.info(
+            "DRY RUN: Intercepting %s %s request to %s",
+            mode,
+            safe_method.upper(),
+            safe_url_for_log,
+        )
+        return cls._DRY_RUN_BODY
+
+    @staticmethod
+    def _log_retry_warning(
+        reason: Any,
+        delay: float,
+        attempt: int,
+        max_retries: int,
+        safe_url_for_log: str,
+        *,
+        is_transient_http: bool = False,
+        is_async: bool = False,
+    ) -> None:
+        """Emit consistent retry warning logs for transient HTTP and network failures."""
+        if is_transient_http:
+            template = (
+                "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s"
+                if is_async
+                else "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s"
+            )
+            logger.warning(template, reason, delay, attempt + 1, max_retries, safe_url_for_log)
+        elif is_async:
+            logger.warning(
+                "Async Network Error: %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                reason,
+                delay,
+                attempt + 1,
+                max_retries,
+                safe_url_for_log,
+            )
+        else:
+            logger.warning(
+                "Network Error: %s | Retrying in %.2fs | URL: %s",
+                reason,
+                delay,
+                safe_url_for_log,
+            )
+
+    @staticmethod
+    def _log_terminal_transport_error(
+        exc: BaseException,
+        safe_method: str,
+        safe_url_for_log: str,
+    ) -> None:
+        """Log unrecoverable timeout, connection, or API transport exceptions."""
+        upper = safe_method.upper()
+        timeout_types: tuple[type[BaseException], ...] = (
+            (requests.Timeout, httpx2.TimeoutException)
+            if httpx2 is not None
+            else (requests.Timeout,)
+        )
+        network_types: tuple[type[BaseException], ...] = (
+            (requests.ConnectionError, httpx2.ConnectError, httpx2.NetworkError)
+            if httpx2 is not None
+            else (requests.ConnectionError,)
+        )
+        if isinstance(exc, timeout_types):
+            logger.exception("Request timed out for %s %s", upper, safe_url_for_log)  # ruff: ignore[LOG004]
+        elif isinstance(exc, network_types):
+            logger.critical("Network routing failed for %s %s: %s", upper, safe_url_for_log, exc)
+        else:
+            logger.exception("API request failed for %s %s", upper, safe_url_for_log)  # ruff: ignore[LOG004]
+
+    @staticmethod
+    def _raise_stream_http_error(exc: BaseException, response: Any = None) -> None:
+        """Convert a stream response HTTP error into a sanitized ApiError.
+
+        Raises:
+            ApiError: Always raised with sanitized status and URL metadata.
+        """
+        resp = getattr(exc, "response", None)
+        if resp is None:
+            resp = response
+        status = getattr(resp, "status_code", "unknown")
+        raw_url = getattr(resp, "url", None)
+        safe_url = SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
+        msg = f"HTTP {status} on GET {safe_url}"
+        raise ApiError(msg) from exc
+
+    @classmethod
     def _advance_pagination_filters(
         cls,
         next_url: str,
@@ -813,14 +850,9 @@ class Endpoint(BaseEndpoint):
 
         # --- DRY RUN INTERCEPTOR (SYNC) ---
         if self.dry_run:
-            logger.info(
-                "DRY RUN: Intercepting sync %s request to %s",
-                safe_method.upper(),
-                safe_url_for_log,
-            )
             mock_resp = requests.Response()
             mock_resp.status_code = HTTPStatus.OK
-            mock_resp._content = b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'  # ruff: ignore[private-member-access]
+            mock_resp._content = self._dry_run_payload(safe_method, safe_url_for_log)  # ruff: ignore[private-member-access]
             mock_resp.encoding = "utf-8"
             mock_resp.url = target_url
             return mock_resp
@@ -855,7 +887,7 @@ class Endpoint(BaseEndpoint):
                 )
 
                 status_code = response.status_code
-                is_transient_error = status_code in {429, 500, 502, 503, 504}
+                is_transient_error = status_code in self._TRANSIENT_STATUS_CODES
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
@@ -863,13 +895,13 @@ class Endpoint(BaseEndpoint):
                         with contextlib.suppress(Exception):
                             response.close()
 
-                    logger.warning(
-                        "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         status_code,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_transient_http=True,
                     )
                     time.sleep(delay)
                     continue
@@ -894,40 +926,11 @@ class Endpoint(BaseEndpoint):
 
                 if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
-
-                    logger.warning(
-                        "Network Error: %s | Retrying in %.2fs | URL: %s",
-                        e,
-                        delay,
-                        safe_url_for_log,
-                    )
-
+                    self._log_retry_warning(e, delay, attempt, policy.max_retries, safe_url_for_log)
                     time.sleep(delay)
-
                     continue
 
-                if isinstance(e, requests.Timeout):
-                    logger.exception(
-                        "Request timed out for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
-                elif isinstance(e, requests.ConnectionError):
-                    logger.critical(
-                        "Network routing failed for %s %s: %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                        e,
-                    )
-
-                else:
-                    logger.exception(
-                        "API request failed for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
+                self._log_terminal_transport_error(e, safe_method, safe_url_for_log)
                 self._handle_api_error(e, safe_method, target_url)
 
         return response
@@ -948,7 +951,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "get",
@@ -981,9 +984,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        if headers is not None:
-            kwargs["headers"] = headers
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs, headers)
 
         return self.api_call(
             self._auth,
@@ -1015,7 +1016,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "put",
@@ -1044,7 +1045,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "patch",
@@ -1085,7 +1086,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "delete",
@@ -1110,7 +1111,7 @@ class Endpoint(BaseEndpoint):
 
         Raises:
             ApiError: If the server returns a 4xx or 5xx status code or a network error occurs.
-        """
+        """  # ruff: ignore[DOC502]
         initial_filters = dict(filters) if filters else {}
         current_filters = initial_filters.copy()
         prev_url: str | None = None
@@ -1124,13 +1125,7 @@ class Endpoint(BaseEndpoint):
                 try:
                     response.raise_for_status()
                 except requests.HTTPError as exc:
-                    status = getattr(exc.response, "status_code", "unknown")
-                    raw_url = getattr(exc.response, "url", None)
-                    safe_url = (
-                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
-                    )
-                    msg = f"HTTP {status} on GET {safe_url}"
-                    raise ApiError(msg) from exc
+                    self._raise_stream_http_error(exc, response)
 
             items, next_url = self._extract_paginated_page(response, prev_url)
             if not items and next_url is None:
@@ -1239,16 +1234,11 @@ class AsyncEndpoint(BaseEndpoint):
 
         # --- DRY RUN INTERCEPTOR (ASYNC) ---
         if self.dry_run:
-            logger.info(
-                "DRY RUN: Intercepting async %s request to %s",
-                safe_method.upper(),
-                safe_url_for_log,
-            )
             mock_request = httpx2.Request(safe_method.upper(), target_url)
             return httpx2.Response(
                 HTTPStatus.OK,
                 request=mock_request,
-                content=b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}',
+                content=self._dry_run_payload(safe_method, safe_url_for_log, is_async=True),
             )
 
         if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # ruff: ignore[magic-value-comparison]
@@ -1289,6 +1279,8 @@ class AsyncEndpoint(BaseEndpoint):
         has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
+        import asyncio
+
         for attempt in range(max_attempts):
             if attempt > 0:
                 self._rewind_streams(stream_snapshots)
@@ -1301,7 +1293,7 @@ class AsyncEndpoint(BaseEndpoint):
                         response = await temp_client.request(**request_kwargs)
 
                 status_code = response.status_code
-                is_transient_error = status_code in {429, 500, 502, 503, 504}
+                is_transient_error = status_code in self._TRANSIENT_STATUS_CODES
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
@@ -1309,13 +1301,14 @@ class AsyncEndpoint(BaseEndpoint):
                         with contextlib.suppress(Exception):
                             await response.aclose()
 
-                    logger.warning(
-                        "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         status_code,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_transient_http=True,
+                        is_async=True,
                     )
                     await asyncio.sleep(delay)
                     continue
@@ -1334,42 +1327,18 @@ class AsyncEndpoint(BaseEndpoint):
 
                 if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
-
-                    logger.warning(
-                        "Async Network Error: %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         e,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_async=True,
                     )
-
                     await asyncio.sleep(delay)
-
                     continue
 
-                if isinstance(e, httpx2.TimeoutException):
-                    logger.exception(
-                        "Request timed out for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
-                elif isinstance(e, (httpx2.ConnectError, httpx2.NetworkError)):
-                    logger.critical(
-                        "Network routing failed for %s %s: %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                        e,
-                    )
-
-                else:
-                    logger.exception(
-                        "API request failed for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
+                self._log_terminal_transport_error(e, safe_method, safe_url_for_log)
                 self._handle_api_error(e, safe_method, target_url)
 
         return response
@@ -1390,7 +1359,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "get",
@@ -1423,9 +1392,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        if headers is not None:
-            kwargs["headers"] = headers
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs, headers)
 
         return await self.api_call(
             self._auth,
@@ -1456,7 +1423,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "put",
@@ -1485,7 +1452,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "patch",
@@ -1526,7 +1493,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "delete",
@@ -1551,7 +1518,7 @@ class AsyncEndpoint(BaseEndpoint):
 
         Raises:
             ApiError: If the server returns a 4xx or 5xx status code or a network error occurs.
-        """
+        """  # ruff: ignore[DOC502]
         initial_filters = dict(filters) if filters else {}
         current_filters = initial_filters.copy()
         prev_url: str | None = None
@@ -1569,14 +1536,7 @@ class AsyncEndpoint(BaseEndpoint):
                 try:
                     response.raise_for_status()
                 except http_errors as exc:
-                    resp = getattr(exc, "response", response)
-                    status = getattr(resp, "status_code", "unknown")
-                    raw_url = getattr(resp, "url", None)
-                    safe_url = (
-                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
-                    )
-                    msg = f"HTTP {status} on GET {safe_url}"
-                    raise ApiError(msg) from exc
+                    self._raise_stream_http_error(exc, response)
 
             items, next_url = self._extract_paginated_page(response, prev_url)
             if not items and next_url is None:

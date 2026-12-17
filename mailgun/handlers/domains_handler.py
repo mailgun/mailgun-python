@@ -205,22 +205,16 @@ def _upgrade_webhook_base_url(
     data: dict[str, Any] | None,
     filters: dict[str, Any] | None,
     kwargs: dict[str, Any],
+    *,
+    force_webhooks: bool = False,
 ) -> tuple[list[str], str, Any]:
     """Extract webhook name and upgrade v3 webhook routes to v4 when required.
-
-    Args:
-        keys: Canonicalized domain route keys.
-        base_url: Normalized base URL.
-        method: HTTP request method.
-        data: Optional request payload dictionary.
-        filters: Optional query filters dictionary.
-        kwargs: Additional keyword routing arguments.
 
     Returns:
         A tuple of ``(updated_keys, updated_base_url, webhook_name)``.
     """
     keys, webhook_name = _extract_webhook_name(keys, kwargs)
-    if "webhooks" in keys and _is_v4_webhook_request(
+    if (force_webhooks or "webhooks" in keys) and _is_v4_webhook_request(
         method,
         data or kwargs.get("data"),
         filters or kwargs.get("filters"),
@@ -229,6 +223,43 @@ def _upgrade_webhook_base_url(
         webhook_name = None
 
     return keys, base_url, webhook_name
+
+
+def _build_domain_webhook_url(
+    base_url: str,
+    keys: list[str],
+    domain: str | None,
+    method: str | None,
+    data: dict[str, Any] | None,
+    filters: dict[str, Any] | None,
+    kwargs: dict[str, Any],
+    *,
+    sanitized_domain: bool = False,
+) -> str:
+    """Build v3 or v4 domain webhook URL from canonicalized base URL and keys.
+
+    Returns:
+        The constructed domain webhook URL string.
+
+    Raises:
+        ApiError: If the target domain is missing.
+    """
+    if not domain:
+        raise ApiError("Domain is missing!")
+    keys, base_url, webhook_name = _upgrade_webhook_base_url(
+        keys,
+        base_url,
+        method,
+        data,
+        filters,
+        kwargs,
+        force_webhooks=True,
+    )
+    safe_domain = domain if sanitized_domain else SecurityGuard.sanitize_path_segment(domain)
+    domain_path = f"{base_url}/{safe_domain}{build_path_from_keys(keys)}"
+    if webhook_name:
+        return f"{domain_path}/{SecurityGuard.sanitize_path_segment(webhook_name)}"
+    return domain_path
 
 
 def _sanitize_credential_login(login_val: Any, domain: str | None) -> str:
@@ -278,25 +309,19 @@ def _append_domain_subresource(
     final_url: str,
     keys: list[str],
     domain: str | None,
-    webhook_name: Any,
     kwargs: dict[str, Any],
 ) -> str:
-    """Append dynamic sub-resource segments such as webhook, login, IP, or verify.
+    """Append dynamic sub-resource segments such as login, IP, or verify.
 
     Args:
         final_url: Base domain URL before sub-resource suffixes.
         keys: Canonicalized domain route keys.
         domain: Original domain parameter for credential deduplication.
-        webhook_name: Resolved webhook name, if any.
         kwargs: Additional keyword routing arguments.
 
     Returns:
         The final domain endpoint URL.
     """
-    if "webhooks" in keys and webhook_name:
-        safe_webhook = SecurityGuard.sanitize_path_segment(webhook_name)
-        return f"{final_url}/{safe_webhook}"
-
     login_val = kwargs.pop("login", None)
     if "credentials" in keys and login_val is not None:
         return f"{final_url}/{_sanitize_credential_login(login_val, domain)}"
@@ -383,9 +408,17 @@ def handle_domains(
     if special_url is not None:
         return special_url
 
-    keys, base_url, webhook_name = _upgrade_webhook_base_url(
-        keys, base_url, _method, data, filters, kwargs
-    )
+    if "webhooks" in keys:
+        return _build_domain_webhook_url(
+            base_url,
+            keys,
+            target_domain,
+            _method,
+            data,
+            filters,
+            kwargs,
+            sanitized_domain=True,
+        )
 
     if not target_domain:
         if keys:
@@ -396,7 +429,7 @@ def handle_domains(
     domain_path = build_path_from_keys(path_segments).lstrip("/")
     final_url = f"{base_url}/{domain_path}"
 
-    return _append_domain_subresource(final_url, keys, domain, webhook_name, kwargs)
+    return _append_domain_subresource(final_url, keys, domain, kwargs)
 
 
 def handle_sending_queues(
@@ -539,22 +572,4 @@ def handle_webhooks(
         return _resolve_account_webhook_url(base_url, keys, kwargs)
 
     # 2. Domain Webhooks (v3 or v4)
-    keys, webhook_name = _extract_webhook_name(keys, kwargs)
-    is_v4 = _is_v4_webhook_request(method, data, filters)
-
-    if is_v4:
-        # Dynamic upgrade: Replace version without hardcoding the host
-        base_url = _upgrade_v3_to_v4(base_url)
-
-    final_keys_str = build_path_from_keys(keys)
-
-    # CWE-20/22: Sanitize domain boundary
-    safe_domain = SecurityGuard.sanitize_path_segment(domain)
-    domain_path = f"{base_url}/{safe_domain}{final_keys_str}"
-
-    if not is_v4 and webhook_name:
-        # v3 API requires webhook name in the URL
-        safe_webhook_name = SecurityGuard.sanitize_path_segment(webhook_name)
-        return f"{domain_path}/{safe_webhook_name}"
-
-    return domain_path
+    return _build_domain_webhook_url(base_url, keys, domain, method, data, filters, kwargs)
