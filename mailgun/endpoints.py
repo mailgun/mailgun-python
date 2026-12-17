@@ -245,6 +245,24 @@ def _load_handler(endpoint_key: str) -> Callable[..., str]:
     return loader()
 
 
+def __getattr__(name: str) -> Any:
+    """Resolve deferred module attributes via PEP 562.
+
+    Returns:
+        The lazily imported ``asyncio`` module.
+
+    Raises:
+        AttributeError: If *name* is not a deferred module attribute.
+    """
+    if name == "asyncio":
+        import asyncio
+
+        globals()[name] = asyncio
+        return asyncio
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
 class BaseEndpoint:
     """Base class for endpoints. Contains methods common for Endpoint and AsyncEndpoint."""
 

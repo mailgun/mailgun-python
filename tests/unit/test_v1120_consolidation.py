@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from urllib.parse import urlparse
 
 import pytest
@@ -195,3 +198,63 @@ def test_json_dumps_falls_back_when_orjson_raises(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(mg_json, "_orjson", stub_orjson)
     assert mg_json.dumps({"b": 1}, sort_keys=True) == '{"b":1}'
     assert mg_json.loads("ok") == {"raw": "ok"}
+
+
+def test_endpoints_lazy_asyncio_and_unknown_attr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(endpoints_mod.__dict__, "asyncio", raising=False)
+    resolved = endpoints_mod.asyncio
+    assert resolved is asyncio
+    assert endpoints_mod.__dict__["asyncio"] is asyncio
+    assert callable(resolved.sleep)
+    with pytest.raises(AttributeError, match="has no attribute 'missing_v1120_attr'"):
+        _ = endpoints_mod.missing_v1120_attr
+
+
+def test_build_path_from_keys_edge_cases() -> None:
+    build_path: Any = endpoints_mod.build_path_from_keys
+    empty_tuple: tuple[str, ...] = ()
+    assert build_path(None) == ""
+    assert build_path([]) == ""
+    assert build_path(empty_tuple) == ""
+    assert build_path(k for k in empty_tuple) == ""
+    assert build_path(k for k in ("domains", "example.com")) == "/domains/example.com"
+    assert build_path([0]) == "/0"
+    assert build_path(["domains", None, "  ", "webhooks"]) == "/domains/webhooks"
+
+
+def test_packaging_and_security_docs_v1120() -> None:
+    root = Path(__file__).resolve().parents[2]
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    requires = pyproject["build-system"]["requires"]
+    assert any(req.replace(" ", "") == "setuptools-scm>=8.0" for req in requires)
+
+    meta_path = root / "conda.recipe" / "meta.yaml"
+    security_path = root / "SECURITY.md"
+    if not (root / ".git").exists() and (not meta_path.is_file() or not security_path.is_file()):
+        pytest.skip("Repository root metadata files are absent in isolated package test dir")
+
+    meta_text = meta_path.read_text(encoding="utf-8")
+    assert "{% if pretend_ver or git_tag %}" in meta_text
+    assert "from_recipe_dir=True" in meta_text
+    assert "permit_undefined_jinja=True" in meta_text
+    assert "'0.0.0.dev0'" in meta_text
+    assert r"__version__(?:\s*:\s*str)?\s*=\s*['\"]([^'\"]+)['\"]" in meta_text
+
+    source_section = meta_text.partition("source_files:")[2].partition("requires:")[0]
+    source_items = [
+        line.strip().removeprefix("- ").strip()
+        for line in source_section.splitlines()
+        if line.strip().startswith("- ")
+    ]
+    assert "Makefile" in source_items
+    assert "README.md" in source_items
+
+    security_text = security_path.read_text(encoding="utf-8")
+    table_rows = {
+        tuple(cell.strip() for cell in line.strip().strip("|").split("|"))
+        for line in security_text.splitlines()
+        if line.lstrip().startswith("|")
+    }
+    assert ("1.12.x", ":white_check_mark:") in table_rows
+    assert ("1.11.x", ":white_check_mark:") in table_rows
+    assert ("< 1.11.0", ":x:") in table_rows
