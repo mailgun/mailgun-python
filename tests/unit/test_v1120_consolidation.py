@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 
+from mailgun import _json as mg_json
 from mailgun import endpoints as endpoints_mod
 from mailgun.builders import MailgunMessageBuilder, MailgunTemplateBuilder
 from mailgun.config import Config
@@ -164,3 +165,53 @@ def test_unified_url_guards_config_builders_pydantic_and_stubs(tmp_path: Path) -
         assert "_httpx2_mod" not in content
         assert "import httpx2" not in content
         assert "httpx2: Any" in content
+
+
+def test_readme_badges_anchors_and_makefile() -> None:
+    root = Path(__file__).resolve().parents[2]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    headings = {
+        re.sub(r"[^a-z0-9 -]", "", m.group(1).lower()).replace(" ", "-")
+        for m in re.finditer(r"^#{1,6}\s+(.+)$", readme, flags=re.MULTILINE)
+    }
+    badge_lines = [line for line in readme.splitlines() if line.startswith("[![")]
+    assert len(badge_lines) == 17
+    for line in badge_lines:
+        assert "https://img.shields.io/" in line
+        _, _, target = line.rpartition("](")
+        target = target.removesuffix(")")
+        if target.startswith("#"):
+            assert target[1:] in headings
+        else:
+            assert target.startswith("https://")
+    for banned in ("WebhookEvent", "parse_webhook_batch", "3.14t"):
+        assert banned not in readme
+
+    makefile = (root / "Makefile").read_text(encoding="utf-8")
+    for required in (
+        "all:",
+        "clean:",
+        "test:",
+        "lint:",
+        "typecheck:",
+        "check-stubs:",
+        "check-hygiene:",
+    ):
+        assert required in makefile
+    for stale in ("twine upload", "lint-black", "docconvert", "-dev-dev", "check_openvex.py"):
+        assert stale not in makefile
+
+
+def test_json_dumps_falls_back_when_orjson_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _boom(*_args: object, **_kwargs: object) -> bytes:
+        raise TypeError("overflow")
+
+    stub_orjson = SimpleNamespace(
+        OPT_NON_STR_KEYS=1,
+        OPT_SORT_KEYS=2,
+        dumps=_boom,
+        loads=lambda raw: {"raw": raw},
+    )
+    monkeypatch.setattr(mg_json, "_orjson", stub_orjson)
+    assert mg_json.dumps({"b": 1}, sort_keys=True) == '{"b":1}'
+    assert mg_json.loads("ok") == {"raw": "ok"}

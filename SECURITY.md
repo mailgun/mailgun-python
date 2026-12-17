@@ -2,10 +2,11 @@
 
 ## Supported Versions
 
-| Version  | Supported          |
+| Version | Supported |
 | -------- | ------------------ |
-| 1.11.x   | :white_check_mark: |
-| < 1.11.0 | :x:                |
+| 1.12.x | :white_check_mark: |
+| 1.11.x | :white_check_mark: |
+| < 1.11.0 | :x: |
 
 # Vulnerability Disclosure
 
@@ -71,3 +72,8 @@ In alignment with the [NSA December 2, 2026 Post-Quantum Cryptography advisory](
 - **Strict PQC / P-384 Mode:** Set `MAILGUN_TLS_STRICT_PQC=1` or pass `allow_256bit_ecc=False` to `SecurityGuard.create_tls_context(allow_256bit_ecc=False)` to use `PREFERRED_TLS_GROUPS_STRICT`, omitting standalone 256-bit classical curves (`SecP256r1MLKEM768`, `X25519`, `prime256v1`).
 - **Custom `ssl_context` & Verification Enforcement:** Both `Client(..., ssl_context=...)` and `AsyncClient(..., ssl_context=...)` accept a custom `ssl.SSLContext`. `SecurityGuard.resolve_tls_verify()` strictly rejects `verify=False` and `verify=None` (CWE-295), and `SecureHTTPAdapter.cert_verify()` isolates custom CA/client-cert contexts per connection without mutating shared cached contexts.
 - **Webhook Verification Unaffected:** Mailgun webhook signature verification (`SecurityGuard.verify_webhook`, `mailgun.webhooks`) uses symmetric HMAC-SHA256, which retains 128-bit+ quantum resistance against Grover's algorithm and is unaffected by ECC/asymmetric key-exchange deprecation.
+
+## Optional Dependency Quarantine & URL Guard Hardening (`v1.12.0`)
+
+- **Runtime `orjson <= 3.13.0` Quarantine (`CERT VU#691395`):** `mailgun._json` rejects `orjson <= 3.13.0` and prerelease builds (`MIN_SAFE_ORJSON_VERSION = (3, 13, 1)`) and falls back transparently to Python's stdlib `json` module. `[speedups]` in `pyproject.toml` is temporarily empty and Conda `run_constrained` pins `orjson >=3.13.1`.
+- **URL Validation Unification:** `SecurityGuard.sanitize_api_url()` and `SecurityGuard.validate_mailgun_url()` share `_parse_and_validate_url()`, supporting IPv6 `::1` loopback hosts alongside `localhost` / `127.0.0.1` while rejecting embedded URL userinfo (`user@host`, CWE-918).
