@@ -6,6 +6,7 @@ import logging
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import pytest
 import requests
@@ -141,13 +142,14 @@ def test_readme_badges_anchors_and_makefile() -> None:
     badge_lines = [line for line in readme.splitlines() if line.startswith("[![")]
     assert len(badge_lines) == 17
     for line in badge_lines:
-        assert "https://img.shields.io/" in line
         _, _, target = line.rpartition("](")
         target = target.removesuffix(")")
         if target.startswith("#"):
             assert target[1:] in headings
         else:
-            assert target.startswith("https://")
+            parsed = urlparse(target)
+            assert parsed.scheme == "https"
+            assert parsed.netloc == "img.shields.io"
     for banned in ("WebhookEvent", "parse_webhook_batch", "3.14t"):
         assert banned not in readme
 
