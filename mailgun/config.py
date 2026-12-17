@@ -8,7 +8,7 @@ from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from functools import lru_cache
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, NoReturn
 from urllib.parse import urlparse
 
 from mailgun import routes
@@ -29,6 +29,21 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+def _raise_invalid_endpoint(clean_key: str) -> NoReturn:
+    """Raise KeyError listing valid exact, prefix, and alias endpoints.
+
+    Raises:
+        KeyError: Always raised with sorted valid endpoint names.
+    """
+    available = sorted(
+        set(routes.EXACT_ROUTES) | set(routes.PREFIX_ROUTES) | set(routes.ROUTE_ALIASES)
+    )
+    msg = (
+        f"Invalid API endpoint requested: {clean_key}. Available endpoints: {', '.join(available)}"
+    )
+    raise KeyError(msg)
+
+
 @lru_cache(maxsize=256)
 def _get_cached_route_data(clean_key: str) -> dict[str, Any]:
     """Apply internal cached routing logic.
@@ -40,9 +55,6 @@ def _get_cached_route_data(clean_key: str) -> dict[str, Any]:
 
     Returns:
         A dictionary containing versioning and path data for the route.
-
-    Raises:
-        KeyError: If an invalid API endpoint requested.
     """
     # Resolve virtual property aliases before processing
     clean_key = routes.ROUTE_ALIASES.get(clean_key, clean_key)
@@ -53,9 +65,7 @@ def _get_cached_route_data(clean_key: str) -> dict[str, Any]:
 
     route_parts = clean_key.split("_")
     if any(not part for part in route_parts):
-        available = sorted(list(routes.EXACT_ROUTES.keys()) + list(routes.PREFIX_ROUTES.keys()))
-        error_msg = f"Invalid API endpoint requested: {clean_key}. Available endpoints: {', '.join(available)}"
-        raise KeyError(error_msg)
+        _raise_invalid_endpoint(clean_key)
 
     # Intercept domain endpoints BEFORE the prefix router swallows them!
     # This ensures Config._resolve_domains_route is triggered to apply DOMAIN_ALIASES.
@@ -75,11 +85,7 @@ def _get_cached_route_data(clean_key: str) -> dict[str, Any]:
             }
 
     # Explicitly reject typo'd endpoints and provide available options for DX
-    available = sorted(list(routes.EXACT_ROUTES.keys()) + list(routes.PREFIX_ROUTES.keys()))
-    error_msg = (
-        f"Invalid API endpoint requested: {clean_key}. Available endpoints: {', '.join(available)}"
-    )
-    raise KeyError(error_msg)
+    _raise_invalid_endpoint(clean_key)
 
 
 class APIVersion(StrEnum):
@@ -426,7 +432,7 @@ class Config:
     @property
     def available_endpoints(self) -> set[str]:
         """Provide public access to valid route keys for IDE introspection."""
-        return set(self._EXACT_ROUTES.keys()) | set(self._PREFIX_ROUTES.keys())
+        return set(self._EXACT_ROUTES) | set(self._PREFIX_ROUTES) | set(routes.ROUTE_ALIASES)
 
     @classmethod
     def enable_security_audit(cls) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib.util
+import re
 import sys
 from operator import itemgetter
 from pathlib import Path
@@ -21,6 +22,16 @@ if TYPE_CHECKING:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _ROUTE_DICT_NAMES = frozenset({"_EXACT_ROUTES", "_PREFIX_ROUTES", "_ROUTE_ALIASES"})
+_HTTPX2_TYPE_RE = re.compile(r"\b(?:_httpx2_mod|httpx2)(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+
+
+def _sanitize_stub_type(type_expr: str) -> str:
+    """Replace optional httpx2 module attribute types with ``Any`` in standalone stubs.
+
+    Returns:
+        Sanitized stub type expression.
+    """
+    return _HTTPX2_TYPE_RE.sub("Any", type_expr)
 
 
 def _default_package_dir() -> Path:
@@ -36,7 +47,7 @@ def _default_package_dir() -> Path:
 def _format_arg(arg: ast.arg, default: ast.expr | None) -> str:
     text = arg.arg
     if arg.annotation is not None:
-        text = f"{text}: {ast.unparse(arg.annotation)}"
+        text = f"{text}: {_sanitize_stub_type(ast.unparse(arg.annotation))}"
     if default is not None:
         text = f"{text} = ..."
     return text
@@ -79,7 +90,9 @@ def _format_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     if args.kwarg is not None:
         parts.append(f"**{_format_arg(args.kwarg, None)}")
 
-    ret = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
+    ret = (
+        f" -> {_sanitize_stub_type(ast.unparse(node.returns))}" if node.returns is not None else ""
+    )
     prefix = (
         "async def"
         if isinstance(node, ast.AsyncFunctionDef) and not _is_async_generator(node)
@@ -162,7 +175,7 @@ def _extract_class_annassigns(cls_node: ast.ClassDef) -> list[str]:
     entries: list[tuple[int, str, str]] = []
     for item in cls_node.body:
         if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-            ann = ast.unparse(item.annotation)
+            ann = _sanitize_stub_type(ast.unparse(item.annotation))
             name = item.target.id
             rank = 0 if "ClassVar[" in ann else 1
             entries.append((rank, name, f"    {name}: {ann}"))
@@ -263,7 +276,6 @@ def render_endpoints_stub(package_dir: Path) -> str:
         "from collections.abc import AsyncGenerator, Generator, Iterable, Mapping",
         f"from typing import {typing_names}",
         "",
-        "import httpx2 as _httpx2_mod",
         "import requests",
         "",
         "from mailgun.config import RetryPolicy",
@@ -331,7 +343,6 @@ def render_client_stub(package_dir: Path) -> str:
         "import types",
         f"from typing import {typing_names}",
         "",
-        "import httpx2 as _httpx2_mod",
         "import requests",
         "",
         "from mailgun.config import Config as Config",

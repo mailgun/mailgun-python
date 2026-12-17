@@ -63,6 +63,8 @@ eggs/
 share/python-wheels/
 pip-delete-this-directory.txt
 pip-wheel-metadata/
+mailgun/_version.py
+uv.lock
 
 # ==============================================================================
 # 4. DEPENDENCY MANAGERS & COMPILERS

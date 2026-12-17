@@ -408,7 +408,7 @@ class TestAsyncEndpointAndHelperMutations:
                 raise TypeError("sleep requires float")
             sleeps.append(float(d))
 
-        monkeypatch.setattr("mailgun.endpoints.asyncio.sleep", fake_sleep)
+        monkeypatch.setattr("asyncio.sleep", fake_sleep)
 
         dry_ep = AsyncEndpoint(url=BASE_URL_DICT, headers={}, auth=("api", "key"), dry_run=True)
         with caplog.at_level(logging.INFO, logger="mailgun.endpoints"):
@@ -507,7 +507,7 @@ class TestAsyncEndpointAndHelperMutations:
         async def fake_sleep(d: float) -> None:
             sleeps.append(float(d))
 
-        monkeypatch.setattr("mailgun.endpoints.asyncio.sleep", fake_sleep)
+        monkeypatch.setattr("asyncio.sleep", fake_sleep)
 
         client = AsyncMock(spec=httpx2.AsyncClient)
         ep: Any = AsyncEndpoint(url=BASE_URL_DICT, headers={}, auth=("api", "key"), client=client)

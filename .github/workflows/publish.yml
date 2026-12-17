@@ -72,13 +72,18 @@ jobs:
             IS_RC="false"
           fi
 
-          echo "IS_STABLE=$IS_STABLE" >> "$GITHUB_ENV"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
-          echo "is_stable=$IS_STABLE" >> "$GITHUB_OUTPUT"
-          echo "is_rc=$IS_RC" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "pretend_version=$PRETEND_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "IS_STABLE=$IS_STABLE"
+            echo "VERSION=$VERSION"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "tag_name=$TAG_NAME"
+            echo "is_stable=$IS_STABLE"
+            echo "is_rc=$IS_RC"
+            echo "version=$VERSION"
+            echo "pretend_version=$PRETEND_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build package
         env:

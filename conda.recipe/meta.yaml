@@ -4,10 +4,16 @@
 {% set name = project['name'] %}
 {% set pretend_ver = environ.get('SETUPTOOLS_SCM_PRETEND_VERSION', '').lstrip('v') %}
 {% set git_tag = environ.get('GIT_DESCRIBE_TAG', '').lstrip('v') if environ.get('GIT_DESCRIBE_NUMBER', '0') == '0' else '' %}
+{% if pretend_ver or git_tag %}
+{% set version = pretend_ver or git_tag %}
+{% else %}
 {% set version_match = load_file_regex(
-  load_file=name.replace('-', '_') + "/_version.py",
-  regex_pattern='__version__ = "(.+)"') %}
-{% set version = pretend_ver or git_tag or version_match[1] %}
+  load_file='../' + name.replace('-', '_') + '/_version.py',
+  from_recipe_dir=True,
+  regex_pattern="__version__(?:\s*:\s*str)?\s*=\s*['\"]([^'\"]+)['\"]",
+  permit_undefined_jinja=True) %}
+{% set version = version_match[1] if version_match else '0.0.0.dev0' %}
+{% endif %}
 
 package:
   name: {{ name|lower }}
@@ -37,6 +43,7 @@ requirements:
     - requests >=2.33.0
   run_constrained:
     - httpx2 >=2.7.0
+    - orjson >=3.13.1
     - pydantic >=2.13.4
 
 test:
@@ -53,6 +60,8 @@ test:
     - mailgun.testing
     - mailgun.webhooks
   source_files:
+    - Makefile
+    - README.md
     - pyproject.toml
     - scripts/
     - tests/conftest.py

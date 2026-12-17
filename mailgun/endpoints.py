@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import itertools
 import sys
@@ -45,10 +44,11 @@ def build_path_from_keys(keys: Iterable[str]) -> str:
     Returns:
         A formatted path string starting with a slash, or an empty string if the iterable is empty.
     """
-    if not keys:
+    if keys is None:
         return ""
     keys_seq = keys if isinstance(keys, (list, tuple)) else list(keys)
-    # Safely evaluate truthiness to prevent dropping `0` integer IDs
+    if not keys_seq:
+        return ""
     return "".join(
         f"/{SecurityGuard.sanitize_path_segment(str(k))}"
         for k in keys_seq
@@ -245,10 +245,33 @@ def _load_handler(endpoint_key: str) -> Callable[..., str]:
     return loader()
 
 
+def __getattr__(name: str) -> Any:
+    """Resolve deferred module attributes via PEP 562.
+
+    Returns:
+        The lazily imported ``asyncio`` module.
+
+    Raises:
+        AttributeError: If *name* is not a deferred module attribute.
+    """
+    if name == "asyncio":
+        import asyncio
+
+        globals()[name] = asyncio
+        return asyncio
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
 class BaseEndpoint:
     """Base class for endpoints. Contains methods common for Endpoint and AsyncEndpoint."""
 
     __slots__ = ("_auth", "_timeout", "_url", "dry_run", "headers", "retry_policy")
+
+    _TRANSIENT_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+    _DRY_RUN_BODY: bytes = (
+        b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'
+    )
 
     def __init__(
         self,
@@ -510,6 +533,20 @@ class BaseEndpoint:
         }
         return dict(by_lower.values())
 
+    def _prepare_verb_headers(
+        self,
+        kwargs: dict[str, Any],
+        headers: Any = None,
+    ) -> dict[str, str]:
+        """Apply optional explicit headers into kwargs and merge case-insensitively.
+
+        Returns:
+            A dictionary containing the safely merged headers.
+        """
+        if headers is not None:
+            kwargs["headers"] = headers
+        return self._merge_headers(kwargs)
+
     def _prepare_request(
         self,
         method: str,
@@ -707,6 +744,105 @@ class BaseEndpoint:
             logger.debug(msg, status_code, safe_method.upper(), safe_url_for_log)
 
     @classmethod
+    def _dry_run_payload(
+        cls,
+        safe_method: str,
+        safe_url_for_log: str,
+        *,
+        is_async: bool = False,
+    ) -> bytes:
+        """Log dry-run interception and return the deterministic mock JSON payload.
+
+        Returns:
+            Serialized dry-run mock response body bytes.
+        """
+        mode = "async" if is_async else "sync"
+        logger.info(
+            "DRY RUN: Intercepting %s %s request to %s",
+            mode,
+            safe_method.upper(),
+            safe_url_for_log,
+        )
+        return cls._DRY_RUN_BODY
+
+    @staticmethod
+    def _log_retry_warning(
+        reason: Any,
+        delay: float,
+        attempt: int,
+        max_retries: int,
+        safe_url_for_log: str,
+        *,
+        is_transient_http: bool = False,
+        is_async: bool = False,
+    ) -> None:
+        """Emit consistent retry warning logs for transient HTTP and network failures."""
+        if is_transient_http:
+            template = (
+                "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s"
+                if is_async
+                else "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s"
+            )
+            logger.warning(template, reason, delay, attempt + 1, max_retries, safe_url_for_log)
+        elif is_async:
+            logger.warning(
+                "Async Network Error: %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                reason,
+                delay,
+                attempt + 1,
+                max_retries,
+                safe_url_for_log,
+            )
+        else:
+            logger.warning(
+                "Network Error: %s | Retrying in %.2fs | URL: %s",
+                reason,
+                delay,
+                safe_url_for_log,
+            )
+
+    @staticmethod
+    def _log_terminal_transport_error(
+        exc: BaseException,
+        safe_method: str,
+        safe_url_for_log: str,
+    ) -> None:
+        """Log unrecoverable timeout, connection, or API transport exceptions."""
+        upper = safe_method.upper()
+        timeout_types: tuple[type[BaseException], ...] = (
+            (requests.Timeout, httpx2.TimeoutException)
+            if httpx2 is not None
+            else (requests.Timeout,)
+        )
+        network_types: tuple[type[BaseException], ...] = (
+            (requests.ConnectionError, httpx2.ConnectError, httpx2.NetworkError)
+            if httpx2 is not None
+            else (requests.ConnectionError,)
+        )
+        if isinstance(exc, timeout_types):
+            logger.exception("Request timed out for %s %s", upper, safe_url_for_log)  # ruff: ignore[LOG004]
+        elif isinstance(exc, network_types):
+            logger.critical("Network routing failed for %s %s: %s", upper, safe_url_for_log, exc)
+        else:
+            logger.exception("API request failed for %s %s", upper, safe_url_for_log)  # ruff: ignore[LOG004]
+
+    @staticmethod
+    def _raise_stream_http_error(exc: BaseException, response: Any = None) -> None:
+        """Convert a stream response HTTP error into a sanitized ApiError.
+
+        Raises:
+            ApiError: Always raised with sanitized status and URL metadata.
+        """
+        resp = getattr(exc, "response", None)
+        if resp is None:
+            resp = response
+        status = getattr(resp, "status_code", "unknown")
+        raw_url = getattr(resp, "url", None)
+        safe_url = SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
+        msg = f"HTTP {status} on GET {safe_url}"
+        raise ApiError(msg) from exc
+
+    @classmethod
     def _advance_pagination_filters(
         cls,
         next_url: str,
@@ -813,14 +949,9 @@ class Endpoint(BaseEndpoint):
 
         # --- DRY RUN INTERCEPTOR (SYNC) ---
         if self.dry_run:
-            logger.info(
-                "DRY RUN: Intercepting sync %s request to %s",
-                safe_method.upper(),
-                safe_url_for_log,
-            )
             mock_resp = requests.Response()
             mock_resp.status_code = HTTPStatus.OK
-            mock_resp._content = b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}'  # ruff: ignore[private-member-access]
+            mock_resp._content = self._dry_run_payload(safe_method, safe_url_for_log)  # ruff: ignore[private-member-access]
             mock_resp.encoding = "utf-8"
             mock_resp.url = target_url
             return mock_resp
@@ -855,7 +986,7 @@ class Endpoint(BaseEndpoint):
                 )
 
                 status_code = response.status_code
-                is_transient_error = status_code in {429, 500, 502, 503, 504}
+                is_transient_error = status_code in self._TRANSIENT_STATUS_CODES
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
@@ -863,13 +994,13 @@ class Endpoint(BaseEndpoint):
                         with contextlib.suppress(Exception):
                             response.close()
 
-                    logger.warning(
-                        "API Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         status_code,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_transient_http=True,
                     )
                     time.sleep(delay)
                     continue
@@ -894,40 +1025,11 @@ class Endpoint(BaseEndpoint):
 
                 if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
-
-                    logger.warning(
-                        "Network Error: %s | Retrying in %.2fs | URL: %s",
-                        e,
-                        delay,
-                        safe_url_for_log,
-                    )
-
+                    self._log_retry_warning(e, delay, attempt, policy.max_retries, safe_url_for_log)
                     time.sleep(delay)
-
                     continue
 
-                if isinstance(e, requests.Timeout):
-                    logger.exception(
-                        "Request timed out for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
-                elif isinstance(e, requests.ConnectionError):
-                    logger.critical(
-                        "Network routing failed for %s %s: %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                        e,
-                    )
-
-                else:
-                    logger.exception(
-                        "API request failed for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
+                self._log_terminal_transport_error(e, safe_method, safe_url_for_log)
                 self._handle_api_error(e, safe_method, target_url)
 
         return response
@@ -948,7 +1050,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "get",
@@ -981,9 +1083,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        if headers is not None:
-            kwargs["headers"] = headers
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs, headers)
 
         return self.api_call(
             self._auth,
@@ -1015,7 +1115,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "put",
@@ -1044,7 +1144,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "patch",
@@ -1085,7 +1185,7 @@ class Endpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return self.api_call(
             self._auth,
             "delete",
@@ -1110,7 +1210,7 @@ class Endpoint(BaseEndpoint):
 
         Raises:
             ApiError: If the server returns a 4xx or 5xx status code or a network error occurs.
-        """
+        """  # ruff: ignore[DOC502]
         initial_filters = dict(filters) if filters else {}
         current_filters = initial_filters.copy()
         prev_url: str | None = None
@@ -1124,13 +1224,7 @@ class Endpoint(BaseEndpoint):
                 try:
                     response.raise_for_status()
                 except requests.HTTPError as exc:
-                    status = getattr(exc.response, "status_code", "unknown")
-                    raw_url = getattr(exc.response, "url", None)
-                    safe_url = (
-                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
-                    )
-                    msg = f"HTTP {status} on GET {safe_url}"
-                    raise ApiError(msg) from exc
+                    self._raise_stream_http_error(exc, response)
 
             items, next_url = self._extract_paginated_page(response, prev_url)
             if not items and next_url is None:
@@ -1239,16 +1333,11 @@ class AsyncEndpoint(BaseEndpoint):
 
         # --- DRY RUN INTERCEPTOR (ASYNC) ---
         if self.dry_run:
-            logger.info(
-                "DRY RUN: Intercepting async %s request to %s",
-                safe_method.upper(),
-                safe_url_for_log,
-            )
             mock_request = httpx2.Request(safe_method.upper(), target_url)
             return httpx2.Response(
                 HTTPStatus.OK,
                 request=mock_request,
-                content=b'{"message": "Dry run successful - request intercepted", "id": "<dry-run-mock-id>"}',
+                content=self._dry_run_payload(safe_method, safe_url_for_log, is_async=True),
             )
 
         if isinstance(safe_timeout, tuple) and len(safe_timeout) == 2:  # ruff: ignore[magic-value-comparison]
@@ -1289,6 +1378,8 @@ class AsyncEndpoint(BaseEndpoint):
         has_unseekable_stream = self._has_unseekable_stream(files)
         response = None
 
+        import asyncio
+
         for attempt in range(max_attempts):
             if attempt > 0:
                 self._rewind_streams(stream_snapshots)
@@ -1301,7 +1392,7 @@ class AsyncEndpoint(BaseEndpoint):
                         response = await temp_client.request(**request_kwargs)
 
                 status_code = response.status_code
-                is_transient_error = status_code in {429, 500, 502, 503, 504}
+                is_transient_error = status_code in self._TRANSIENT_STATUS_CODES
 
                 if is_transient_error and attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = self._compute_retry_delay(policy, status_code, response, attempt)
@@ -1309,13 +1400,14 @@ class AsyncEndpoint(BaseEndpoint):
                         with contextlib.suppress(Exception):
                             await response.aclose()
 
-                    logger.warning(
-                        "API Async Transient Error %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         status_code,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_transient_http=True,
+                        is_async=True,
                     )
                     await asyncio.sleep(delay)
                     continue
@@ -1334,42 +1426,18 @@ class AsyncEndpoint(BaseEndpoint):
 
                 if attempt < max_attempts - 1 and not has_unseekable_stream:
                     delay = policy.calculate_delay(attempt)
-
-                    logger.warning(
-                        "Async Network Error: %s | Retrying in %.2fs (Attempt %d/%d) | URL: %s",
+                    self._log_retry_warning(
                         e,
                         delay,
-                        attempt + 1,
+                        attempt,
                         policy.max_retries,
                         safe_url_for_log,
+                        is_async=True,
                     )
-
                     await asyncio.sleep(delay)
-
                     continue
 
-                if isinstance(e, httpx2.TimeoutException):
-                    logger.exception(
-                        "Request timed out for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
-                elif isinstance(e, (httpx2.ConnectError, httpx2.NetworkError)):
-                    logger.critical(
-                        "Network routing failed for %s %s: %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                        e,
-                    )
-
-                else:
-                    logger.exception(
-                        "API request failed for %s %s",
-                        safe_method.upper(),
-                        safe_url_for_log,
-                    )
-
+                self._log_terminal_transport_error(e, safe_method, safe_url_for_log)
                 self._handle_api_error(e, safe_method, target_url)
 
         return response
@@ -1390,7 +1458,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "get",
@@ -1423,9 +1491,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        if headers is not None:
-            kwargs["headers"] = headers
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs, headers)
 
         return await self.api_call(
             self._auth,
@@ -1456,7 +1522,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "put",
@@ -1485,7 +1551,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "patch",
@@ -1526,7 +1592,7 @@ class AsyncEndpoint(BaseEndpoint):
         Returns:
             The HTTP response object.
         """
-        merged_headers = self._merge_headers(kwargs)
+        merged_headers = self._prepare_verb_headers(kwargs)
         return await self.api_call(
             self._auth,
             "delete",
@@ -1551,7 +1617,7 @@ class AsyncEndpoint(BaseEndpoint):
 
         Raises:
             ApiError: If the server returns a 4xx or 5xx status code or a network error occurs.
-        """
+        """  # ruff: ignore[DOC502]
         initial_filters = dict(filters) if filters else {}
         current_filters = initial_filters.copy()
         prev_url: str | None = None
@@ -1569,14 +1635,7 @@ class AsyncEndpoint(BaseEndpoint):
                 try:
                     response.raise_for_status()
                 except http_errors as exc:
-                    resp = getattr(exc, "response", response)
-                    status = getattr(resp, "status_code", "unknown")
-                    raw_url = getattr(resp, "url", None)
-                    safe_url = (
-                        SecurityGuard.sanitize_log_trace(str(raw_url)) if raw_url else "unknown"
-                    )
-                    msg = f"HTTP {status} on GET {safe_url}"
-                    raise ApiError(msg) from exc
+                    self._raise_stream_http_error(exc, response)
 
             items, next_url = self._extract_paginated_page(response, prev_url)
             if not items and next_url is None:

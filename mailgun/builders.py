@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import mimetypes
 from contextlib import suppress
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Self, Union
 
+from mailgun._json import dumps as json_dumps
 from mailgun.security import IdempotencyGuard, SecurityGuard, SpamGuard, SpamReport
 
 
@@ -280,7 +280,7 @@ class MailgunMessageBuilder:
         SecurityGuard.validate_no_control_characters(key, "Custom Variable Key")
         # Complex types must be serialized
         if isinstance(value, (dict, list)):
-            safe_val = json.dumps(value, separators=(",", ":"), default=str)
+            safe_val = json_dumps(value, default=str)
         else:
             safe_val = str(value)
             SecurityGuard.validate_no_control_characters(safe_val, "Custom Variable Value")
@@ -417,7 +417,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["t:variables"] = json.dumps(variables, separators=(",", ":"), default=str)
+        self._payload["t:variables"] = json_dumps(variables, default=str)
         return self
 
     def set_recipient_variables(self, variables: dict[str, dict[str, Any]]) -> Self:
@@ -429,11 +429,7 @@ class MailgunMessageBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["recipient-variables"] = json.dumps(
-            variables,
-            separators=(",", ":"),
-            default=str,
-        )
+        self._payload["recipient-variables"] = json_dumps(variables, default=str)
         return self
 
     def check_deliverability(self) -> dict[str, float | list[str] | bool] | SpamReport:
@@ -577,7 +573,7 @@ class MailgunTemplateBuilder:
         Returns:
             The builder instance.
         """
-        self._payload["headers"] = json.dumps(headers, separators=(",", ":"), default=str)
+        self._payload["headers"] = json_dumps(headers, default=str)
         return self
 
     def set_copy_requests(self, requests_list: list[dict[str, str]]) -> Self:

@@ -147,7 +147,7 @@ class BaseClient:
                 stacklevel=2,
             )
 
-        if isinstance(kwargs.get("timeout"), int):
+        if isinstance(kwargs.get("timeout"), int) and not isinstance(kwargs.get("timeout"), bool):
             warnings.warn(
                 "Passing an integer for 'timeout' is deprecated. Please pass a "
                 "bipartite tuple (connect_timeout, read_timeout) e.g., (10.0, 60.0).",
@@ -411,7 +411,7 @@ class Client(BaseClient):
         try:
             # Query the domains endpoint with a strict limit of 1
             response = self.domains.get(filters={"limit": 1}, timeout=timeout)
-        except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
+        except Exception:  # ruff: ignore[BLE001] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)
 
@@ -556,12 +556,13 @@ class AsyncClient(BaseClient):
         if self._finalizer is not None:
             self._finalizer.detach()
         try:
-            if self._httpx_client:
+            httpx_client: Any = self._httpx_client
+            if httpx_client:
                 try:
                     # CWE-316: Clear async session
-                    self._httpx_client.auth = None
-                    self._httpx_client.headers.clear()
-                    await self._httpx_client.aclose()
+                    httpx_client.auth = None
+                    httpx_client.headers.clear()
+                    await httpx_client.aclose()
                 finally:
                     self._httpx_client = None
         finally:
@@ -609,6 +610,6 @@ class AsyncClient(BaseClient):
         try:
             # Query the domains endpoint with a strict limit of 1
             response = await self.domains.get(filters={"limit": 1}, timeout=timeout)
-        except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
+        except Exception:  # ruff: ignore[BLE001] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)

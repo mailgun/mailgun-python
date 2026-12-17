@@ -1,7 +1,7 @@
 import contextlib
 import logging
 import re
-from typing import Any, Final
+from typing import Any, Final, cast
 
 
 class RedactingFilter(logging.Filter):
@@ -63,7 +63,7 @@ class RedactingFilter(logging.Filter):
             redacted = self.SECRET_PATTERN.sub(r"\1[REDACTED]", redacted)
             redacted = self.URL_USERINFO_PATTERN.sub(r"\1[REDACTED]\3", redacted)
             return self.HEX_KEY_PATTERN.sub("[REDACTED]", redacted)
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return str(data) if isinstance(data, str) else ""
 
     def _redact_dict(self, data: dict[Any, Any], depth: int) -> dict[Any, Any]:
@@ -81,7 +81,7 @@ class RedactingFilter(logging.Filter):
                 self._deep_redact(k, depth + 1): self._deep_redact(v, depth + 1)
                 for k, v in list(data.items())
             }
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return data
 
     def _redact_list(self, data: list[Any], depth: int) -> list[Any]:
@@ -96,7 +96,7 @@ class RedactingFilter(logging.Filter):
         """
         try:
             return [self._deep_redact(item, depth + 1) for item in data]
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return data
 
     def _redact_set(self, data: set[Any] | frozenset[Any], depth: int) -> Any:
@@ -116,9 +116,9 @@ class RedactingFilter(logging.Filter):
             # Fallback if redacted items become unhashable (e.g. dicts/lists)
             try:
                 return [self._deep_redact(item, depth + 1) for item in data]
-            except Exception:  # ruff: ignore[blind-except]
+            except Exception:  # ruff: ignore[BLE001]
                 return data
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return data
 
     def _redact_tuple(self, data: tuple[Any, ...], depth: int) -> tuple[Any, ...]:
@@ -133,7 +133,7 @@ class RedactingFilter(logging.Filter):
         """
         try:
             redacted_items = tuple(self._deep_redact(item, depth + 1) for item in data)
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return data
         else:
             if hasattr(data, "_fields"):  # Safely unpack NamedTuples
@@ -165,7 +165,7 @@ class RedactingFilter(logging.Filter):
 
         try:
             str_val = str(data)
-        except Exception:  # ruff: ignore[blind-except]
+        except Exception:  # ruff: ignore[BLE001]
             return "<UNSTRINGIFIABLE_OBJECT>"
 
         return self._redact_str(str_val)
@@ -226,7 +226,7 @@ class RedactingFilter(logging.Filter):
                 elif isinstance(raw_args, dict):
                     record.args = {k: self._deep_redact(v, 0) for k, v in list(raw_args.items())}
                 elif isinstance(raw_args, list):
-                    record.args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
+                    cast("Any", record).args = [self._deep_redact(item, 0) for item in raw_args]
                 else:
                     record.args = self._deep_redact(raw_args, 0)
 

@@ -1,5 +1,25 @@
 # Migration Guide
 
+## Upgrading from `v1.11.x` to `v1.12.0`
+
+`v1.12.0` is **backward-compatible** across all public client, endpoint, builder, config, and security APIs.
+
+### 1. Runtime `orjson <= 3.13.0` Quarantine (`CERT VU#691395`)
+
+- `mailgun._json` now enforces `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` via strict release-tag parsing (`_is_safe_orjson()`). If `orjson <= 3.13.0` or a prerelease build such as `3.13.1rc1` is installed in the environment, the SDK ignores it at runtime and falls back transparently to Python's stdlib `json` module.
+- `[project.optional-dependencies].speedups` is temporarily empty in `pyproject.toml` (and omitted from `[all]`) until `orjson >= 3.13.1` is published cleanly; callers continue working without code changes.
+
+### 2. Security & Input Validation Refinements
+
+- **Boolean `timeout` guard on `Client`:** Passing `timeout=True` or `timeout=False` to `Client(...)` now raises `TypeError` consistently with `AsyncClient` and `SecurityGuard.sanitize_timeout()`.
+- **IPv6 `::1` loopback & userinfo blocking in `SecurityGuard.sanitize_api_url()`:** `http://[::1]:...` is accepted as a loopback development target alongside `localhost` and `127.0.0.1`, while embedded URL credentials (`https://user@host`) are rejected (CWE-918).
+- **Template tracking parameters in `SendMessageSchema`:** `custom_params` now accepts `"t:"` tracking keys alongside `"v:"`, `"h:"`, and `"o:"`.
+
+### 3. Routing Introspection & Standalone Type Stubs
+
+- `Config.available_endpoints` now includes `routes.ROUTE_ALIASES` entries (such as `"domains_webhooks"`).
+- Tracked `.pyi` stubs (`mailgun/client.pyi`, `mailgun/endpoints.pyi`) no longer emit an unconditional `import httpx2 as _httpx2_mod` line, allowing downstream `mypy` / `pyright` runs in sync-only environments without installing `[async]`.
+
 ## Upgrading from `v1.10.x` to `v1.11.0`
 
 `v1.11.0` is **backward-compatible** for all synchronous `Client` callers, builders, and `mailgun.security` imports.

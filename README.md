@@ -1,5 +1,24 @@
 # Mailgun Python SDK
 
+[![PyPI version](https://img.shields.io/pypi/v/mailgun.svg)](https://pypi.org/project/mailgun/)
+[![GitHub release](https://img.shields.io/github/v/release/mailgun/mailgun-python.svg)](https://github.com/mailgun/mailgun-python/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/mailgun/mailgun-python/commit_checks.yaml?branch=main&label=CI)](https://github.com/mailgun/mailgun-python/actions/workflows/commit_checks.yaml)
+[![Python Versions](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](#compatibility)
+[![License](https://img.shields.io/github/license/mailgun/mailgun-python.svg)](#license)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/mailgun.svg)](https://pypi.org/project/mailgun/)
+[![GitHub Stars](https://img.shields.io/github/stars/mailgun/mailgun-python.svg)](https://github.com/mailgun/mailgun-python/stargazers)
+[![GitHub Issues](https://img.shields.io/github/issues/mailgun/mailgun-python.svg)](https://github.com/mailgun/mailgun-python/issues)
+[![GitHub Pull Requests](https://img.shields.io/github/issues-pr/mailgun/mailgun-python.svg)](https://github.com/mailgun/mailgun-python/pulls)
+
+[![Quick Start](https://img.shields.io/badge/Quick%20Start-Sync%20%26%20Async-0ea5e9.svg)](#quick-start)
+[![Async Client](https://img.shields.io/badge/Async%20Client-httpx2%20HTTP%2F2-0284c7.svg)](#asyncclient)
+[![Security](https://img.shields.io/badge/Security-TLS%201.2%2B%20%26%20SpamGuard-16a34a.svg)](#security)
+[![Typing](https://img.shields.io/badge/Typing-PEP%20561%20Strict-2563eb.svg)](#type-hinting)
+[![Schemas](https://img.shields.io/badge/Schemas-Pydantic%20v2%20%26%20FastAPI-7c3aed.svg)](#runtime-dependencies)
+[![Testing](https://img.shields.io/badge/Testing-MockClient%20%26%20Webhooks-0d9488.svg)](#pip-install)
+[![Performance](https://img.shields.io/badge/Performance-Slotted%20Core-ea580c.svg)](#client-configuration--transport-hardening)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-265%20Paths%20%2F%20411%20Ops-4f46e5.svg)](#usage)
+
 Welcome to the official Python SDK for [Mailgun](http://www.mailgun.com/)!
 
 Check out all the resources and Python code examples in the official
@@ -164,7 +183,7 @@ To build the `mailgun` package from the sources you need `setuptools` (as a buil
 At runtime the package requires `requests >=2.33.0`. Optional extras include:
 
 - `[async]`: `httpx2 >=2.7.0` for `AsyncClient` / `AsyncEndpoint`.
-- `[speedups]`: `orjson >=3.10.0` for accelerated JSON encoding/decoding via `mailgun._json` (transparently falls back to stdlib `json`).
+- `[speedups]`: Temporarily empty (`orjson <=3.13.0` is quarantined per CERT VU#691395; `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` falls back transparently to stdlib `json`).
 - `[pydantic]`: `pydantic >=2.13.4` for `mailgun.ext.pydantic` (`SendMessageSchema`).
 - `[fastapi]`: `fastapi >=0.100.0` (plus `pydantic >=2.13.4`) for FastAPI webhook/schema integration.
 - `[all]`: installs `[async]`, `[speedups]`, `[pydantic]`, and `[fastapi]`.
@@ -183,7 +202,7 @@ Use the below command to install the Mailgun SDK for Python (synchronous `Client
 pip install mailgun
 ```
 
-To enable `AsyncClient` (`httpx2` HTTP/2 transport) and/or `orjson` speedups:
+To enable `AsyncClient` (`httpx2` HTTP/2 transport) or install optional extras (`orjson <=3.13.0` is quarantined per CERT VU#691395 with automatic stdlib `json` fallback):
 
 ```bash
 pip install "mailgun[async]"
@@ -192,7 +211,7 @@ pip install "mailgun[async,speedups]"
 pip install "mailgun[all]"
 ```
 
-For offline unit testing and webhook verification helpers, import `MockMailgunClient` (`mailgun.testing`) and `verify_webhook_payload` / `parse_webhook_event` (`mailgun.webhooks`) directly from `mailgun` (loaded lazily via PEP 562). See [MIGRATION.md](MIGRATION.md) for `v1.10.x` -> `v1.11.0` details.
+For offline unit testing and webhook verification helpers, import `MockMailgunClient` (`mailgun.testing`) and `verify_webhook_payload` / `parse_webhook_event` (`mailgun.webhooks`) directly from `mailgun` (loaded lazily via PEP 562). See [MIGRATION.md](MIGRATION.md) for `v1.10.x` -> `v1.11.0` and `v1.12.0` details.
 
 #### git clone & pip install locally
 
