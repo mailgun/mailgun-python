@@ -406,7 +406,7 @@ class SecurityGuard:
             )
 
         hostname = (parsed.hostname or "").lower()
-        if strict and not hostname:
+        if not hostname:
             raise ValueError("Security Alert: Missing hostname in URL.")
 
         scheme = (parsed.scheme or "").lower()

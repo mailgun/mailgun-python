@@ -11,9 +11,9 @@
 
 ### 2. Security & Input Validation Refinements
 
-- **Boolean `timeout` guard on `Client`:** Passing `timeout=True` or `timeout=False` to `Client(...)` now raises `TypeError` consistently with `AsyncClient` and `SecurityGuard.sanitize_timeout()`.
-- **IPv6 `::1` loopback & userinfo blocking in `SecurityGuard.sanitize_api_url()`:** `http://[::1]:...` is accepted as a loopback development target alongside `localhost` and `127.0.0.1`, while embedded URL credentials (`https://user@host`) are rejected (CWE-918).
-- **Template tracking parameters in `SendMessageSchema`:** `custom_params` now accepts `"t:"` tracking keys alongside `"v:"`, `"h:"`, and `"o:"`.
+- **Boolean `timeout` guard (`Client` / `AsyncClient`):** `BaseClient.__init__` suppresses the spurious scalar-`int` `DeprecationWarning` on `timeout=True` or `timeout=False` before `SecurityGuard.sanitize_timeout()` raises `TypeError`.
+- **Unified URL validation (`SecurityGuard.sanitize_api_url()` and `SecurityGuard.validate_mailgun_url()`):** Both helpers share `_parse_and_validate_url()`, accept `http://[::1]:...` as an IPv6 loopback target alongside `localhost` and `127.0.0.1`, reject embedded URL credentials (`https://user@host`, CWE-918), and raise `ValueError` on empty, whitespace-only, or hostless URLs (such as `"https:///path"`). (`Config(api_url="")` keeps the default `https://api.mailgun.net`, while `Config(api_url="   ")` raises `ValueError`.)
+- **Template parameters in `SendMessageSchema`:** `custom_params` now accepts `"t:"` template keys (`t:version`, `t:text`, `t:variables`) alongside `"v:"`, `"h:"`, and `"o:"`.
 
 ### 3. Routing Introspection & Standalone Type Stubs
 
