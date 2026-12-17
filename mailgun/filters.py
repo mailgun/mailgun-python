@@ -226,7 +226,7 @@ class RedactingFilter(logging.Filter):
                 elif isinstance(raw_args, dict):
                     record.args = {k: self._deep_redact(v, 0) for k, v in list(raw_args.items())}
                 elif isinstance(raw_args, list):
-                    cast("Any", record).args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
+                    cast("Any", record).args = [self._deep_redact(item, 0) for item in raw_args]
                 else:
                     record.args = self._deep_redact(raw_args, 0)
 

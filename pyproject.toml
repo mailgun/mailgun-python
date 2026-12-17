@@ -172,6 +172,7 @@ __version__: str = {version!r}
 #fallback_version = "X.Y.ZrcN.postN.devN"  # Explicit fallback
 
 [tool.uv]
+exclude-newer = "7 days"
 environments = [
   "sys_platform == 'darwin'",
   "sys_platform == 'linux'",
