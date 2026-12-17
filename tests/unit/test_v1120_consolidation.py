@@ -141,15 +141,28 @@ def test_readme_badges_anchors_and_makefile() -> None:
     }
     badge_lines = [line for line in readme.splitlines() if line.startswith("[![")]
     assert len(badge_lines) == 17
+
+    allowed_link_hosts = {"pypi.org", "github.com"}
     for line in badge_lines:
-        _, _, target = line.rpartition("](")
-        target = target.removesuffix(")")
+        label_and_img, sep_outer, target_part = line.rpartition(")](")
+        assert sep_outer, f"Invalid badge syntax: {line}"
+        assert label_and_img.startswith("[![")
+        assert target_part.endswith(")"), f"Invalid badge syntax: {line}"
+        _, sep_inner, img_url = label_and_img.partition("](")
+        assert sep_inner, f"Invalid badge syntax: {line}"
+        target = target_part.removesuffix(")")
+
+        parsed_img = urlparse(img_url)
+        assert parsed_img.scheme == "https"
+        assert parsed_img.netloc == "img.shields.io"
+
         if target.startswith("#"):
             assert target[1:] in headings
         else:
-            parsed = urlparse(target)
-            assert parsed.scheme == "https"
-            assert parsed.netloc == "img.shields.io"
+            parsed_target = urlparse(target)
+            assert parsed_target.scheme == "https"
+            assert parsed_target.netloc in allowed_link_hosts
+
     for banned in ("WebhookEvent", "parse_webhook_batch", "3.14t"):
         assert banned not in readme
 
@@ -164,6 +177,7 @@ def test_readme_badges_anchors_and_makefile() -> None:
         "check-hygiene:",
     ):
         assert required in makefile
+
     for stale in ("twine upload", "lint-black", "docconvert", "-dev-dev", "check_openvex.py"):
         assert stale not in makefile
 
