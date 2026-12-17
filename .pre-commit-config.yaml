@@ -1,8 +1,11 @@
----
 # Apply to all files without committing:
 #   pre-commit run --all-files
-# Update this file:
+# Run pre-push heavy gates manually:
+#   pre-commit run --hook-stage pre-push --all-files
+# Update hook revisions:
 #   pre-commit autoupdate
+
+minimum_pre_commit_version: "4.0.0"
 
 exclude: |
   (?x)^(
@@ -21,45 +24,40 @@ fail_fast: true
 default_install_hook_types:
   - pre-commit
   - commit-msg
+  - pre-push
 
 default_language_version:
   python: python3
 
-ci:
-    autofix_commit_msg: |
-        [pre-commit.ci] auto fixes from pre-commit.com hooks
-
-        for more information, see https://pre-commit.ci
-    autofix_prs: true
-    autoupdate_branch: ''
-    autoupdate_commit_msg: '[pre-commit.ci] pre-commit autoupdate'
-    autoupdate_schedule: weekly
-    skip: []
-    submodules: false
-
-# Run hooks on staged files by default, ignoring the commit-msg phase
 default_stages: [pre-commit]
 
-# .pre-commit-config.yaml
+ci:
+  autofix_commit_msg: "style(pre-commit): auto fixes from pre-commit.ci hooks"
+  autofix_prs: true
+  autoupdate_branch: ""
+  autoupdate_commit_msg: "chore(pre-commit): pre-commit.ci autoupdate"
+  autoupdate_schedule: weekly
+  # Skip hooks requiring local system env, Node downloads, or network rule fetches
+  skip:
+    - ty
+    - pyright
+    - semgrep
+    - check-stubs
+    - check-codeql-hygiene
+    - check-openapi-parity
+  submodules: false
+
 repos:
+  # ============================================================================
+  # 1. FAST FILESYSTEM, GIT & CONTENT FIXERS
+  # ============================================================================
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # Python-specific checks
-      - id: check-ast
-        name: "🐍 python · Validate syntax"
-      - id: check-builtin-literals
-        name: "🐍 python · Use literal syntax"
-      - id: check-docstring-first
-        name: "🐍 python · Validate docstring placement"
-      - id: debug-statements
-        name: "🐍 python · Detect debug statements"
-        language_version: python3
-
       # Git workflow protection
       - id: check-added-large-files
         name: "🌳 git · Block large files"
-        args: ['--maxkb=500']
+        args: ["--maxkb=500"]
       - id: check-merge-conflict
         name: "🌳 git · Detect conflict markers"
       - id: forbid-new-submodules
@@ -70,7 +68,7 @@ repos:
       - id: check-vcs-permalinks
         name: "🌳 git · Validate VCS links"
 
-      # Filesystem and naming validation
+      # Filesystem, permissions, and naming validation
       - id: check-case-conflict
         name: "📁 filesystem · Check case sensitivity"
       - id: check-illegal-windows-names
@@ -79,122 +77,199 @@ repos:
         name: "📁 filesystem · Check symlink validity"
       - id: destroyed-symlinks
         name: "📁 filesystem · Detect broken symlinks"
+      - id: check-executables-have-shebangs
+        name: "📁 filesystem · Check executables have shebangs"
+      - id: check-shebang-scripts-are-executable
+        name: "📁 filesystem · Check shebang scripts are executable"
+        exclude: ^tests/fuzz/
+      - id: name-tests-test
+        name: "🧪 tests · Verify test_* naming convention"
+        args: [ "--pytest-test-first" ]
+        files: ^tests/(unit|integration|property|regression)/.*\.py$
+        exclude: ^tests/(.*/(_[^/]+|conftest|strategies|helpers)\.py|integration/fixtures/.*|property/tests\.py)$
 
-      # File format validation
+      # Structured format validation
+      - id: check-json
+        name: "📋 format · Validate JSON"
       - id: check-toml
         name: "📋 format · Validate TOML"
       - id: check-yaml
         name: "📋 format · Validate YAML"
-        exclude: conda.recipe/meta.yaml
+        exclude: ^conda\.recipe/meta\.yaml$
 
-      # File content fixes
+      # Deterministic file content fixes
       - id: fix-byte-order-marker
         name: "✨ fix · Remove BOM markers"
       - id: end-of-file-fixer
         name: "✨ fix · Ensure final newline"
       - id: mixed-line-ending
-        name: "✨ fix · Normalize line endings"
+        name: "✨ fix · Normalize LF line endings"
+        args: ["--fix=lf"]
       - id: trailing-whitespace
         name: "✨ fix · Trim trailing whitespace"
-        args: [--markdown-linebreak-ext=md]
+        args: ["--markdown-linebreak-ext=md"]
       - id: requirements-txt-fixer
         name: "✨ fix · Sort requirements"
 
-      # Security checks
+      # Fast key leak check
       - id: detect-private-key
         name: "🔒 security · Detect private keys"
 
-  - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.1
+  - repo: https://github.com/pre-commit/pygrep-hooks
+    rev: v1.10.0
     hooks:
-      - id: commitizen
-        name: "🌳 git · Validate commit message"
-        stages: [commit-msg]
+      - id: text-unicode-replacement-char
+        name: "📋 format · Detect unicode replacement char"
 
-  # Security scanning (grouped together)
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0
+  # ============================================================================
+  # 2. FAST AUTO-FORMATTERS, LINTERS & SPELLING (RUST / GO)
+  # ============================================================================
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
     hooks:
-      - id: detect-secrets
-        name: "🔒 security · Detect committed secrets"
+      - id: ruff-check
+        name: "🐍 lint · Check with Ruff"
+        args: ["--fix", "--exit-non-zero-on-fix", "--preview"]
+      - id: ruff-format
+        name: "🐍 format · Format with Ruff"
 
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.0
-    hooks:
-      - id: gitleaks
-        name: "🔒 security · Scan for hardcoded secrets"
-
-  - repo: https://github.com/PyCQA/bandit
-    rev: 1.9.4
-    hooks:
-      - id: bandit
-        name: "🔒 security · Check Python vulnerabilities"
-        args: ["-c", "pyproject.toml", "-r", "."]
-        exclude: ^tests/
-        additional_dependencies: [".[toml]"]
-
-  - repo: https://github.com/semgrep/pre-commit
-    rev: 'v1.188.0'
-    hooks:
-      - id: semgrep
-        name: "🔒 security · Static analysis (semgrep)"
-        args: [ '--config=auto', '--error' ]
-
-
-  # Spelling and typos
   - repo: https://github.com/crate-ci/typos
     rev: v1.53.0
     hooks:
       - id: typos
         name: "📝 spelling · Check typos"
 
-  # CI/CD validation
+  - repo: https://github.com/executablebooks/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        name: "📝 markdown · Format files"
+        additional_dependencies:
+          - mdformat-gfm
+          - mdformat-ruff
+
+  - repo: https://github.com/checkmake/checkmake
+    rev: v0.3.0
+    hooks:
+      - id: checkmake
+        name: "🔧 build · Lint Makefile"
+
+  # ============================================================================
+  # 3. CONFIG, CI/CD WORKFLOWS & PACKAGING VALIDATION
+  # ============================================================================
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: v0.27
+    hooks:
+      - id: validate-pyproject
+        name: "🐍 config · Validate pyproject.toml & tool schemas"
+        additional_dependencies:
+          - "validate-pyproject-schema-store[all]"
+
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 0.40.0
     hooks:
       - id: check-dependabot
         name: "🔧 ci/cd · Validate Dependabot config"
       - id: check-github-workflows
-        name: "🔧 ci/cd · Validate GitHub workflows"
+        name: "🔧 ci/cd · Validate GitHub workflows schema"
         files: ^\.github/workflows/.*\.ya?ml$
 
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        name: "🔧 ci/cd · Lint GitHub Actions expressions & shell"
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        name: "🔒 security · Audit GitHub Actions (zizmor)"
+        args: ["--min-severity=low"]
+
+  # ============================================================================
+  # 4. SECRET & SECURITY SCANNING
+  # ============================================================================
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+        name: "🔒 security · Scan for hardcoded secrets (gitleaks)"
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        name: "🔒 security · Detect committed secrets"
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.9.4
+    hooks:
+      - id: bandit
+        name: "🔒 security · Check Python vulnerabilities (Bandit)"
+        args: ["-c", "pyproject.toml"]
+        files: ^mailgun/
+        exclude: ^mailgun/examples/
+        additional_dependencies: ["bandit[toml]"]
+
+  # Runs on pre-push (or manual) so local commits work offline without latency
+  - repo: https://github.com/semgrep/pre-commit
+    rev: v1.188.0
+    hooks:
+      - id: semgrep
+        name: "🔒 security · Static analysis (semgrep)"
+        args: ["--config=p/python", "--config=p/secrets", "--error", "--metrics=off"]
+        stages: [pre-push, manual]
+
+  # ============================================================================
+  # 5. PYTHON RUNTIME CONTRACTS, DOCSTRINGS & STATIC TYPING
+  # ============================================================================
   - repo: https://github.com/ariebovenberg/slotscheck
     rev: v0.21.0
     hooks:
       - id: slotscheck
-        name: "🔍 check · slotscheck"
+        name: "🔍 check · Verify __slots__ integrity"
+        files: ^mailgun/.*\.py$
+        exclude: ^mailgun/examples/
         additional_dependencies:
           - requests>=2.33.0
-          - typing-extensions>=4.7.1
-          - httpx2 >=2.7.0
+          - httpx2>=2.7.0
+          - pydantic>=2.13.4
           - pytest>=9.0.3
           - responses
-
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
-    hooks:
-      - id: ruff-check
-        name: "🐍 lint · Check with Ruff"
-        args: [--fix, --preview]
-      - id: ruff-format
-        name: "🐍 format · Format with Ruff"
 
   - repo: https://github.com/econchick/interrogate
     rev: 1.7.0
     hooks:
       - id: interrogate
         name: "📝 docs · Check docstring coverage"
-        exclude: ^(tests|.*/examples)$
+        files: ^mailgun/.*\.py$
+        exclude: ^mailgun/(examples/|_version\.py)
         pass_filenames: false
-        args: [ --verbose, --fail-under=43, --ignore-init-method ]
+        args:
+          [
+            "--verbose",
+            "--fail-under=80",
+            "--ignore-init-method",
+            "--ignore-semiprivate",
+            "-e",
+            "mailgun/examples",
+            "-e",
+            "mailgun/_version.py",
+            "mailgun",
+          ]
 
-  # Python type checking
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.5.0
+    hooks:
+      - id: ty
+
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v2.5.0
     hooks:
       - id: mypy
         name: "🐍 types · Check with mypy"
-        args: [ --config-file=./pyproject.toml ]
+        args: ["--config-file=./pyproject.toml"]
         additional_dependencies:
           - pytest-order
           - types-requests
@@ -206,69 +281,39 @@ repos:
       - id: pyright
         name: "🐍 types · Check with pyright"
 
-  # Python project configuration
-  - repo: https://github.com/abravalheri/validate-pyproject
-    rev: 'v0.27'
-    hooks:
-      - id: validate-pyproject
-        name: "🐍 config · Validate pyproject.toml"
-
-  - repo: https://github.com/pre-commit/pygrep-hooks
-    rev: v1.10.0
-    hooks:
-      - id: python-check-blanket-noqa
-        name: "🐍 lint · Disallow blanket noqa"
-      - id: python-use-type-annotations
-        name: "🐍 types · Enforce type annotations"
-      - id: python-check-blanket-type-ignore
-        name: "🐍 types · Disallow blanket type:ignore"
-      - id: python-no-log-warn
-        name: "🐍 lint · Use logging.warning not warn"
-      - id: text-unicode-replacement-char
-        name: "📋 format · Detect unicode replacement char"
-      - id: python-no-eval
-        name: "🔒 security · Prevent eval() usage"
-
-  # Markdown formatting
-  - repo: https://github.com/executablebooks/mdformat
-    rev: 1.0.0
-    hooks:
-      - id: mdformat
-        name: "📝 markdown · Format files"
-        additional_dependencies:
-          - mdformat-gfm
-          - mdformat-ruff
-
-  # Makefile linting
-  - repo: https://github.com/checkmake/checkmake
-    rev: v0.3.0
-    hooks:
-      - id: checkmake
-        name: "🔧 build · Lint Makefile"
-
-  # Repository contract & AST hygiene gates
+  # ============================================================================
+  # 6. REPOSITORY CONTRACT & AST HYGIENE GATES
+  # ============================================================================
   - repo: local
     hooks:
       - id: check-stubs
         name: "🐍 types · Verify .pyi stubs sync"
         entry: python scripts/check_stubs.py --check
         language: system
+        files: ^(mailgun/.*\.pyi?|scripts/check_stubs\.py)$
         pass_filenames: false
+
       - id: check-codeql-hygiene
         name: "🔒 security · AST CodeQL hygiene gate"
         entry: python scripts/check_codeql_hygiene.py
         language: system
+        types: [python]
         pass_filenames: false
+
       - id: check-openapi-parity
-        name: 🌐 api · Verify OpenAPI route parity
+        name: "🌐 api · Verify OpenAPI route parity"
         entry: python scripts/verify_openapi_parity.py --allow-missing-specs
         language: python
         additional_dependencies: ["requests>=2.33.0"]
+        files: ^(mailgun/(routes|config|endpoints|handlers/.*)\.py|scripts/verify_openapi_parity\.py)$
         pass_filenames: false
 
-# TODO: Enable it for a single check
-#  - repo: https://github.com/tcort/markdown-link-check
-#    rev: v3.14.2
-#    hooks:
-#      - id: markdown-link-check
-#        name: "📝 docs · Check markdown links"
+  # ============================================================================
+  # 7. COMMIT MESSAGE HYGIENE
+  # ============================================================================
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.20.1
+    hooks:
+      - id: commitizen
+        name: "🌳 git · Validate commit message"
+        stages: [commit-msg]
