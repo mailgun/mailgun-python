@@ -15,7 +15,7 @@ import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, BinaryIO, Final, TypedDict, cast
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import ParseResult, quote, unquote, urlparse
 
 from requests.adapters import HTTPAdapter  # pyright: ignore[reportMissingModuleSource]
 from urllib3.connection import HTTPConnection
@@ -58,9 +58,8 @@ PREFERRED_TLS_GROUPS_STRICT: Final[tuple[str, ...]] = (
     "X448",
 )
 
-ALLOWED_HOSTS: Final = frozenset(
-    {"mailgun.net", "mailgun.org", "mailgun.com", "localhost", "127.0.0.1"},
-)
+_LOOPBACK_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
+ALLOWED_HOSTS: Final = frozenset({"mailgun.net", "mailgun.org", "mailgun.com"}) | _LOOPBACK_HOSTS
 ALLOWED_SUFFIXES: Final = (".mailgun.net", ".mailgun.org", ".mailgun.com")
 ALLOWED_SCHEMES: Final = frozenset({"https", "http"})
 
@@ -305,6 +304,7 @@ class SecurityGuard:
         "mailgun.com",
         "localhost",
         "127.0.0.1",
+        "::1",
     )
     ALLOWED_SUFFIXES: tuple[str, ...] = (".mailgun.net", ".mailgun.org", ".mailgun.com")
     ALLOWED_KWARGS: Final[frozenset[str]] = frozenset({"proxies", "cert"})
@@ -371,50 +371,77 @@ class SecurityGuard:
         raise ValueError(msg)
 
     @classmethod
+    def _parse_and_validate_url(cls, url: str, *, strict: bool = False) -> tuple[str, ParseResult]:
+        """Parse and validate shared URL scheme, userinfo, and cleartext HTTP invariants.
+
+        Returns:
+            Tuple of ``(normalized_url, parsed_result)``.
+
+        Raises:
+            ValueError: If URL format, userinfo, scheme, host, or cleartext HTTP rules fail.
+        """
+        candidate = url
+        if strict:
+            if any(c in candidate for c in ("\r", "\n", "\t")):
+                raise ValueError("Security Alert (CWE-113): Control characters detected in URL.")
+        else:
+            candidate = candidate.strip().replace("\r", "").replace("\n", "")
+            if candidate.startswith("//"):
+                raise ValueError(
+                    "Security Alert (CWE-918): Protocol-relative URLs ('//host') are forbidden.",
+                )
+
+        try:
+            parsed = urlparse(candidate)
+            if not strict and not parsed.scheme:
+                candidate = f"https://{candidate}"
+                parsed = urlparse(candidate)
+        except ValueError as err:
+            raise ValueError("Security Alert: Invalid URL format.") from err
+
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError(
+                "Security Alert (CWE-918): Embedded URL userinfo (user@host) is forbidden.",
+            )
+
+        hostname = (parsed.hostname or "").lower()
+        if strict and not hostname:
+            raise ValueError("Security Alert: Missing hostname in URL.")
+
+        scheme = (parsed.scheme or "").lower()
+        if not scheme or scheme not in cls.ALLOWED_SCHEMES:
+            if strict and "sys" in sys.modules:
+                sys.audit("mailgun.security.ssrf_scheme_violation", scheme)
+            cwe = "CWE-319" if strict else "CWE-918"
+            msg = f"Security Alert ({cwe}): Forbidden URL scheme '{scheme}'."
+            raise ValueError(msg)
+        if scheme == "http" and hostname not in _LOOPBACK_HOSTS:
+            msg = (
+                "Security Alert (CWE-319): Plaintext HTTP is forbidden for external URLs."
+                if strict
+                else "CRITICAL SECURITY: Cleartext HTTP transmission is prohibited (CWE-319). Use HTTPS."
+            )
+            raise ValueError(msg)
+        return candidate, parsed
+
+    @classmethod
     def sanitize_api_url(cls, raw_url: str) -> str:
         """Sanitize and validate the base API URL to prevent SSRF and Cleartext transmission.
 
-        Args:
-            raw_url: The raw URL string to sanitize.
-
         Returns:
             The sanitized URL string without a trailing slash.
-
-        Raises:
-            ValueError: If the URL uses prohibited cleartext HTTP (CWE-319) or protocol-relative ``//host``.
         """
-        raw_url = raw_url.strip().replace("\r", "").replace("\n", "")
-        if raw_url.startswith("//"):
-            msg = "Security Alert (CWE-918): Protocol-relative URLs ('//host') are forbidden."
-            raise ValueError(msg)
-        parsed = urlparse(raw_url)
-
-        if not parsed.scheme:
-            raw_url = f"https://{raw_url}"
-            parsed = urlparse(raw_url)
-
-        if parsed.scheme not in cls.ALLOWED_SCHEMES:
-            msg = f"Security Alert (CWE-918): Forbidden URL scheme '{parsed.scheme}'."
-            raise ValueError(msg)
-
-        if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1"}:
-            msg = (
-                "CRITICAL SECURITY: Cleartext HTTP transmission is prohibited (CWE-319). Use HTTPS."
-            )
-            raise ValueError(msg)  # Fail Closed
-
+        normalized, parsed = cls._parse_and_validate_url(raw_url)
         hostname = parsed.hostname or ""
-        is_valid_host = any(
+        if not any(
             hostname == allowed or hostname.endswith(f".{allowed}")
             for allowed in cls.ALLOWED_API_HOSTS
-        )
-        if not is_valid_host:
+        ):
             msg = (
                 f"SECURITY WARNING: Invalid API host '{hostname}'. Ensure this is a trusted proxy."
             )
             logger.warning(msg)
-
-        return raw_url.rstrip("/")
+        return normalized.rstrip("/")
 
     @classmethod
     def validate_auth(cls, auth: tuple[str, str] | None) -> tuple[str, str] | None:
@@ -741,45 +768,15 @@ class SecurityGuard:
             The validated URL string.
 
         Raises:
-            ValueError: If the URL scheme, host, control characters, or userinfo is invalid.
+            ValueError: If the URL host is untrusted.
         """
-        if any(c in url for c in ("\r", "\n", "\t")):
-            raise ValueError("Security Alert (CWE-113): Control characters detected in URL.")
-
-        try:
-            parsed = urlparse(url)
-            hostname = (parsed.hostname or "").lower()
-            scheme = (parsed.scheme or "").lower()
-        except ValueError as err:
-            raise ValueError("Security Alert: Invalid URL format.") from err
-
-        if parsed.username is not None or parsed.password is not None:
-            raise ValueError(
-                "Security Alert (CWE-918): Embedded URL userinfo (user@host) is forbidden.",
-            )
-
-        if not hostname:
-            raise ValueError("Security Alert: Missing hostname in URL.")
-
-        if not scheme or scheme not in ALLOWED_SCHEMES:
-            if "sys" in sys.modules:
-                sys.audit("mailgun.security.ssrf_scheme_violation", scheme)
-            msg = f"Security Alert (CWE-319): Forbidden URL scheme '{scheme}'."
-            raise ValueError(msg)
-
-        if scheme == "http" and hostname not in {"localhost", "127.0.0.1"}:
-            raise ValueError(
-                "Security Alert (CWE-319): Plaintext HTTP is forbidden for external URLs.",
-            )
-
-        is_safe = hostname in ALLOWED_HOSTS or hostname.endswith(ALLOWED_SUFFIXES)
-
-        if not is_safe:
+        _, parsed = SecurityGuard._parse_and_validate_url(url, strict=True)
+        hostname = (parsed.hostname or "").lower()
+        if not (hostname in ALLOWED_HOSTS or hostname.endswith(ALLOWED_SUFFIXES)):
             if "sys" in sys.modules:
                 sys.audit("mailgun.security.ssrf_attempt", url)
             msg = f"Security Alert (CWE-918): Untrusted external hostname '{hostname}'."
             raise ValueError(msg)
-
         return url
 
     @staticmethod

@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import logging
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import requests
 
 from mailgun import endpoints as endpoints_mod
+from mailgun.builders import MailgunMessageBuilder, MailgunTemplateBuilder
+from mailgun.config import Config
 from mailgun.handlers.domains_handler import _build_domain_webhook_url
 from mailgun.handlers.error_handler import ApiError
+from mailgun.security import SecurityGuard
 
 
 def test_lazy_handler_specs_and_module_getattr() -> None:
@@ -111,3 +115,52 @@ def test_build_domain_webhook_url_helper() -> None:
         {},
     )
     assert v4_url == "https://api.mailgun.net/v4/domains/example.com/webhooks"
+
+
+def test_unified_url_guards_config_builders_pydantic_and_stubs(tmp_path: Path) -> None:
+    assert SecurityGuard.sanitize_api_url("http://[::1]:8080/") == "http://[::1]:8080"
+    assert SecurityGuard.validate_mailgun_url("http://[::1]:8080/v3") == "http://[::1]:8080/v3"
+    assert SecurityGuard.sanitize_api_url("api.mailgun.net/v3/") == "https://api.mailgun.net/v3"
+    for bad in ("https://user@api.mailgun.net/v3", "ftp://api.mailgun.net", "http://evil.com"):
+        with pytest.raises(ValueError):
+            SecurityGuard.sanitize_api_url(bad)
+        with pytest.raises(ValueError):
+            SecurityGuard.validate_mailgun_url(bad)
+
+    cfg = Config()
+    assert "domains_webhooks" in cfg.available_endpoints
+    with pytest.raises(KeyError, match="domains_webhooks"):
+        _ = cfg["unknown_route_v1120"]
+
+    sample = tmp_path / "note.txt"
+    sample.write_bytes(b"ok")
+    msg_data, msg_files = (
+        MailgunMessageBuilder("from@example.com")
+        .add_custom_variable("meta", {"k": 1})
+        .set_template_variables({"name": "Ada"})
+        .set_recipient_variables({"a@example.com": {"id": 1}})
+        .attach_file(sample, safe_base_dir=None)
+        .build()
+    )
+    assert msg_data["v:meta"] == '{"k":1}'
+    assert msg_data["t:variables"] == '{"name":"Ada"}'
+    assert msg_data["recipient-variables"] == '{"a@example.com":{"id":1}}'
+    assert msg_files is not None
+    assert len(msg_files) == 1
+    tpl = MailgunTemplateBuilder().set_headers({"Subject": "Hi"}).build()
+    assert tpl["headers"] == '{"Subject":"Hi"}'
+
+    pytest.importorskip("pydantic")
+    from mailgun.ext.pydantic.models import SendMessageSchema
+
+    schema = SendMessageSchema(
+        to="u@example.com", from_="s@example.com", text="ok", custom_params={"t:tracking": "yes"}
+    )
+    assert schema.to_mailgun_payload()["t:tracking"] == "yes"
+
+    pkg_dir = Path(__file__).resolve().parents[2] / "mailgun"
+    for stub_name in ("client.pyi", "endpoints.pyi"):
+        content = (pkg_dir / stub_name).read_text(encoding="utf-8")
+        assert "_httpx2_mod" not in content
+        assert "import httpx2" not in content
+        assert "httpx2: Any" in content
