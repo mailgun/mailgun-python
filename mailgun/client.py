@@ -147,7 +147,7 @@ class BaseClient:
                 stacklevel=2,
             )
 
-        if isinstance(kwargs.get("timeout"), int):
+        if isinstance(kwargs.get("timeout"), int) and not isinstance(kwargs.get("timeout"), bool):
             warnings.warn(
                 "Passing an integer for 'timeout' is deprecated. Please pass a "
                 "bipartite tuple (connect_timeout, read_timeout) e.g., (10.0, 60.0).",
@@ -411,7 +411,7 @@ class Client(BaseClient):
         try:
             # Query the domains endpoint with a strict limit of 1
             response = self.domains.get(filters={"limit": 1}, timeout=timeout)
-        except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
+        except Exception:  # ruff: ignore[BLE001] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)
 
@@ -609,6 +609,6 @@ class AsyncClient(BaseClient):
         try:
             # Query the domains endpoint with a strict limit of 1
             response = await self.domains.get(filters={"limit": 1}, timeout=timeout)
-        except Exception:  # ruff: ignore[blind-except] - Explicitly failing closed on readiness probe
+        except Exception:  # ruff: ignore[BLE001] - Explicitly failing closed on readiness probe
             return False
         return self._is_healthy_response(response)

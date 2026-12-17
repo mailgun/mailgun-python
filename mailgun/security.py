@@ -1180,7 +1180,7 @@ class SpamGuard:
         try:
             parser.feed(html_content)
             parser.close()
-        except Exception as e:  # ruff: ignore[blind-except]
+        except Exception as e:  # ruff: ignore[BLE001]
             return {"score": 0.0, "issues": [f"Fatal HTML parsing error: {e}"], "is_safe": False}
 
         issues = parser.issues

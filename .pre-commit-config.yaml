@@ -167,7 +167,6 @@ repos:
           - requests>=2.33.0
           - typing-extensions>=4.7.1
           - httpx2 >=2.7.0
-          - httpx>=0.24
           - pytest>=9.0.3
           - responses
 

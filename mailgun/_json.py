@@ -3,14 +3,39 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any, Final
+
+
+MIN_SAFE_ORJSON_VERSION: Final[tuple[int, int, int]] = (3, 13, 1)
+_VERSION_RE: Final[re.Pattern[str]] = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\.post\d+)?$")
+
+
+def _is_safe_orjson(_orjson_mod: Any) -> bool:
+    """Return True if *_orjson_mod* is safe from CERT VU#691395 (orjson <= 3.13.0)."""
+    if _orjson_mod is None:
+        return False
+    version_attr = getattr(_orjson_mod, "__version__", None)
+    if version_attr is None:
+        # Allow synthetic in-memory test modules that omit __version__, __spec__, and __file__.
+        return (
+            getattr(_orjson_mod, "__spec__", None) is None
+            and getattr(_orjson_mod, "__file__", None) is None
+        )
+    if not isinstance(version_attr, str):
+        return False
+    match = _VERSION_RE.fullmatch(version_attr.strip())
+    if match is None:
+        return False
+    parsed = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    return parsed >= MIN_SAFE_ORJSON_VERSION
 
 
 _orjson: Any
 try:
     import orjson as _orjson_mod
 
-    _orjson = _orjson_mod
+    _orjson = _orjson_mod if _is_safe_orjson(_orjson_mod) else None
 except ImportError:  # pragma: no cover
     _orjson = None
 
