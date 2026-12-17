@@ -5,8 +5,7 @@
 | Version  | Supported          |
 | -------- | ------------------ |
 | 1.12.x   | :white_check_mark: |
-| 1.11.x   | :white_check_mark: |
-| < 1.11.0 | :x:                |
+| < 1.12.0 | :x:                |
 
 # Vulnerability Disclosure
 

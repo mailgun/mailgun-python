@@ -4,7 +4,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
-## [1.12.0] - 2026-12-17
+## [1.12.0] - 2026-12-18
 
 ### Security
 
@@ -19,7 +19,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 - **Routing, Builders, Pydantic & Standalone Stubs (`mailgun/config.py`, `mailgun/builders.py`, `mailgun/ext/pydantic/models.py`, `scripts/check_stubs.py`):** Added `_raise_invalid_endpoint()` and included `routes.ROUTE_ALIASES` (`domains_webhooks`) in `Config.available_endpoints`; reused `mailgun._json.dumps` in `MailgunMessageBuilder` and `MailgunTemplateBuilder`; reused `mailgun.security._CONTROL_CHAR_RE` and allowed `"t:"` template keys (`t:version`, `t:text`, `t:variables`) in `SendMessageSchema`; and decoupled `.pyi` stubs (`client.pyi`, `endpoints.pyi`) from unconditional `import httpx2` while retaining `httpx2: Any`.
 - **Tag-Driven Versioning & Packaging (`mailgun/_version.py`, `.gitignore`, `pyproject.toml`, `conda.recipe/meta.yaml`, `MANIFEST.in`):** Removed tracked `mailgun/_version.py` from git and added it to `.gitignore`; pinned `setuptools-scm>=8.0` with `version_file`, `version_file_template`, and argv-list `git_describe_command`; guarded `conda.recipe/meta.yaml` version extraction under `SETUPTOOLS_SCM_PRETEND_VERSION` / `GIT_DESCRIBE_TAG` with `'0.0.0.dev0'` fallback and `Makefile`/`README.md` in `test.source_files`; and excluded dev/fuzz Conda files from `MANIFEST.in`.
 - **Linting, Environment Config & Tooling (`pyproject.toml`, `Makefile`, `tests/fuzz/fuzz.dict`):** Updated all 27 renamed Ruff selectors and 10 inline suppressions to short codes; configured `[tool.ty]` and `[tool.uv]`; restricted `atheris` to Python `< 3.15` on non-Windows platforms; pruned obsolete `docs`/`metrics`/`other` extras (`codecov` -> `coverage >=7.16.2`); commented out yanked `# "conda-build"`; synced `tests/fuzz/fuzz.dict` (`3,016 -> 3,021` tokens); and pruned obsolete `Makefile` targets (`black`, `isort`, `flake8`, `pylint`, `refurb`, `docconvert`, `twine upload`, `-dev` suffix) while wiring `lint`, `typecheck`, `check-stubs`, `check-hygiene`, and `test`.
-- **Docs & Supported Versions (`README.md`, `SECURITY.md`, `MIGRATION.md`):** Added a 2-row Shields.io badge header and corrected install/DX examples in `README.md`, documented the `v1.12.0` `orjson` quarantine, URL guard, and stub updates in `MIGRATION.md` and `SECURITY.md`, and marked both `1.12.x` and `1.11.x` as supported in `SECURITY.md`.
+- **Docs & Supported Versions (`README.md`, `SECURITY.md`, `MIGRATION.md`):** Added a 2-row Shields.io badge header and corrected install/DX examples in `README.md`, documented the `v1.12.0` `orjson` quarantine, URL guard, and stub updates in `MIGRATION.md` and `SECURITY.md`, and marked `1.12.x` as supported in `SECURITY.md`.
 
 ### Fixed
 
