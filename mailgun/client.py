@@ -556,12 +556,13 @@ class AsyncClient(BaseClient):
         if self._finalizer is not None:
             self._finalizer.detach()
         try:
-            if self._httpx_client:
+            httpx_client: Any = self._httpx_client
+            if httpx_client:
                 try:
                     # CWE-316: Clear async session
-                    self._httpx_client.auth = None
-                    self._httpx_client.headers.clear()
-                    await self._httpx_client.aclose()
+                    httpx_client.auth = None
+                    httpx_client.headers.clear()
+                    await httpx_client.aclose()
                 finally:
                     self._httpx_client = None
         finally:

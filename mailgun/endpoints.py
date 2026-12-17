@@ -44,10 +44,11 @@ def build_path_from_keys(keys: Iterable[str]) -> str:
     Returns:
         A formatted path string starting with a slash, or an empty string if the iterable is empty.
     """
-    if not keys:
+    if keys is None:
         return ""
     keys_seq = keys if isinstance(keys, (list, tuple)) else list(keys)
-    # Safely evaluate truthiness to prevent dropping `0` integer IDs
+    if not keys_seq:
+        return ""
     return "".join(
         f"/{SecurityGuard.sanitize_path_segment(str(k))}"
         for k in keys_seq

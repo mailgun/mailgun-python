@@ -1,7 +1,7 @@
 import contextlib
 import logging
 import re
-from typing import Any, Final
+from typing import Any, Final, cast
 
 
 class RedactingFilter(logging.Filter):
@@ -226,7 +226,7 @@ class RedactingFilter(logging.Filter):
                 elif isinstance(raw_args, dict):
                     record.args = {k: self._deep_redact(v, 0) for k, v in list(raw_args.items())}
                 elif isinstance(raw_args, list):
-                    record.args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
+                    cast("Any", record).args = [self._deep_redact(item, 0) for item in raw_args]  # type: ignore[assignment]
                 else:
                     record.args = self._deep_redact(raw_args, 0)
 

@@ -161,8 +161,9 @@ def _create_tls_context(
     )
 
 
-_create_tls_context.cache_clear = _cached_tls_context.cache_clear  # type: ignore[attr-defined]
-_create_tls_context.cache_info = _cached_tls_context.cache_info  # type: ignore[attr-defined]
+_tls_ctx_fn = cast("Any", _create_tls_context)
+_tls_ctx_fn.cache_clear = _cached_tls_context.cache_clear
+_tls_ctx_fn.cache_info = _cached_tls_context.cache_info
 
 
 def _default_socket_options() -> list[tuple[int, int, int]]:
@@ -225,7 +226,7 @@ class SecureHTTPAdapter(HTTPAdapter):
         proxy_kwargs["ssl_context"] = self._get_secure_ssl_context()
         proxy_kwargs.setdefault("socket_options", _default_socket_options())
         super_obj: Any = super()
-        return cast("Any", super_obj.proxy_manager_for(proxy, **proxy_kwargs))
+        return super_obj.proxy_manager_for(proxy, **proxy_kwargs)
 
     def cert_verify(self, conn: Any, url: str, verify: Any, cert: Any) -> None:
         """Enforce TLS verification and isolate custom CA/client-cert contexts."""
