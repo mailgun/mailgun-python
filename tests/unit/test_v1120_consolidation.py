@@ -205,12 +205,13 @@ def test_json_dumps_falls_back_when_orjson_raises(monkeypatch: pytest.MonkeyPatc
 
 def test_endpoints_lazy_asyncio_and_unknown_attr(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(endpoints_mod.__dict__, "asyncio", raising=False)
-    resolved = endpoints_mod.asyncio
+    mod: Any = endpoints_mod
+    resolved = mod.asyncio
     assert resolved is asyncio
     assert endpoints_mod.__dict__["asyncio"] is asyncio
     assert callable(resolved.sleep)
     with pytest.raises(AttributeError, match="has no attribute 'missing_v1120_attr'"):
-        _ = endpoints_mod.missing_v1120_attr
+        _ = mod.missing_v1120_attr
 
 
 def test_build_path_from_keys_edge_cases() -> None:
@@ -259,8 +260,7 @@ def test_packaging_and_security_docs_v1120() -> None:
         if line.lstrip().startswith("|")
     }
     assert ("1.12.x", ":white_check_mark:") in table_rows
-    assert ("1.11.x", ":white_check_mark:") in table_rows
-    assert ("< 1.11.0", ":x:") in table_rows
+    assert ("< 1.12.0", ":x:") in table_rows
 
 
 def test_empty_and_hostless_urls_fail_closed_and_parity() -> None:
