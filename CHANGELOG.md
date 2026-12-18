@@ -30,6 +30,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 - PR #86: build(deps): Bump oss-fuzz-base/base-builder-python in /.clusterfuzzlite.
 - PR #88: Feat/v1.12.0.
+- PR #89: release(v1.12.0): polish docs, fix publish pagination, and prepare v1.12.0 release.
 
 ## [1.11.1] - 2026-12-09
 
