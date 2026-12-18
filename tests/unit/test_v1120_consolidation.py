@@ -128,6 +128,9 @@ def test_unified_url_guards_config_builders_pydantic_and_stubs(tmp_path: Path) -
     assert schema.to_mailgun_payload()["t:tracking"] == "yes"
 
     pkg_dir = Path(__file__).resolve().parents[2] / "mailgun"
+    if not pkg_dir.is_dir():
+        assert endpoints_mod.__file__ is not None
+        pkg_dir = Path(endpoints_mod.__file__).resolve().parent
     for stub_name in ("client.pyi", "endpoints.pyi"):
         content = (pkg_dir / stub_name).read_text(encoding="utf-8")
         assert "_httpx2_mod" not in content
@@ -202,12 +205,13 @@ def test_json_dumps_falls_back_when_orjson_raises(monkeypatch: pytest.MonkeyPatc
 
 def test_endpoints_lazy_asyncio_and_unknown_attr(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(endpoints_mod.__dict__, "asyncio", raising=False)
-    resolved = endpoints_mod.asyncio
+    mod: Any = endpoints_mod
+    resolved = mod.asyncio
     assert resolved is asyncio
     assert endpoints_mod.__dict__["asyncio"] is asyncio
     assert callable(resolved.sleep)
     with pytest.raises(AttributeError, match="has no attribute 'missing_v1120_attr'"):
-        _ = endpoints_mod.missing_v1120_attr
+        _ = mod.missing_v1120_attr
 
 
 def test_build_path_from_keys_edge_cases() -> None:
@@ -256,5 +260,55 @@ def test_packaging_and_security_docs_v1120() -> None:
         if line.lstrip().startswith("|")
     }
     assert ("1.12.x", ":white_check_mark:") in table_rows
-    assert ("1.11.x", ":white_check_mark:") in table_rows
-    assert ("< 1.11.0", ":x:") in table_rows
+    assert ("< 1.12.0", ":x:") in table_rows
+
+
+def test_empty_and_hostless_urls_fail_closed_and_parity() -> None:
+    for empty_or_hostless in ("", "   ", "https:///path"):
+        with pytest.raises(ValueError, match=r"Security Alert: Missing hostname in URL\."):
+            SecurityGuard.sanitize_api_url(empty_or_hostless)
+        with pytest.raises(ValueError, match=r"Security Alert: Missing hostname in URL\."):
+            SecurityGuard.validate_mailgun_url(empty_or_hostless)
+
+    with pytest.raises(ValueError, match=r"Security Alert: Missing hostname in URL\."):
+        Config(api_url="   ")
+
+    default_cfg = Config(api_url="")
+    assert default_cfg.api_url == Config.DEFAULT_API_URL
+
+    assert SecurityGuard.sanitize_api_url("http://[::1]:8080/") == "http://[::1]:8080"
+    assert SecurityGuard.validate_mailgun_url("http://[::1]:8080/v3") == "http://[::1]:8080/v3"
+    assert Config(api_url="http://[::1]:8080").api_url == "http://[::1]:8080"
+
+    assert (
+        SecurityGuard.sanitize_api_url("HTTPS://API.MAILGUN.NET/v3/")
+        == "HTTPS://API.MAILGUN.NET/v3"
+    )
+    assert (
+        SecurityGuard.validate_mailgun_url("HTTPS://API.MAILGUN.NET/v3")
+        == "HTTPS://API.MAILGUN.NET/v3"
+    )
+    assert Config(api_url="HTTPS://API.MAILGUN.NET").api_url == "HTTPS://API.MAILGUN.NET"
+
+
+def test_publish_workflow_stages_only_on_push_and_paginates_releases() -> None:
+    root = Path(__file__).resolve().parents[2]
+    publish_path = root / ".github" / "workflows" / "publish.yml"
+    if not publish_path.is_file():
+        pytest.skip("GitHub workflow file absent in isolated package test dir")
+
+    publish_text = publish_path.read_text(encoding="utf-8")
+    _, sep, stage_and_rest = publish_text.partition("  stage-github-release:")
+    assert sep, "stage-github-release job missing from publish.yml"
+    stage_block = stage_and_rest.partition("\n  publish:")[0]
+
+    if_match = re.search(r"^\s+if:\s*(.+)$", stage_block, flags=re.MULTILINE)
+    assert if_match is not None
+    if_expr = if_match.group(1)
+    assert "github.event_name == 'push' &&" in if_expr
+    assert "startsWith(github.ref, 'refs/tags/v')" in if_expr
+
+    assert "gh api --paginate" in stage_block
+    assert "releases?per_page=100" in stage_block
+    assert "per_page=30" not in stage_block
+    assert "jq -sc 'first // empty'" in stage_block

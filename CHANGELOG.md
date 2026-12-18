@@ -4,26 +4,43 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
-## [1.12.0] - 2026-12-17
+## [1.12.0] - 2026-12-18
 
 ### Security
 
-- **Runtime `orjson <= 3.13.0` Quarantine (`CERT VU#691395`):** Added `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` and strict release-tag regex validation (`_is_safe_orjson()`) in `mailgun/_json.py`, rejecting `<= 3.13.0` and prerelease builds while preserving stdlib `json` fallback and synthetic test-module support; emptied `[speedups]` in `pyproject.toml`, removed `orjson` dev pins, and constrained `conda.recipe/meta.yaml` to `orjson >=3.13.1`.
-- **URL Guard Unification & IPv6 Loopback Parity (`mailgun/security.py`):** Consolidated `SecurityGuard.sanitize_api_url()` and `SecurityGuard.validate_mailgun_url()` over shared `_parse_and_validate_url()`, adding IPv6 `::1` loopback support alongside `localhost` / `127.0.0.1` while rejecting embedded URL userinfo (`user@host`, CWE-918).
-- **Client Boolean Timeout Parity (`mailgun/client.py`):** Rejected `timeout=bool` cleanly (`Client(..., timeout=True)`) before scalar `int` coercion to match `AsyncClient` validation.
+- **Runtime `orjson <= 3.13.0` Quarantine (`CERT VU#691395`):** `mailgun._json` enforces `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` and strict release-tag parsing (`_is_safe_orjson()`), rejecting `<= 3.13.0` and prerelease builds while falling back transparently to stdlib `json` and preserving synthetic test stubs. Emptied `[speedups]` in `pyproject.toml`, removed `orjson` dev pins, and constrained `conda.recipe/meta.yaml` to `orjson >=3.13.1`.
+- **URL Guard Unification, IPv6 Loopback & Hostless Failure (`mailgun/security.py`):** Unified `SecurityGuard.sanitize_api_url()` and `SecurityGuard.validate_mailgun_url()` over shared `_parse_and_validate_url()`, adding IPv6 `::1` loopback parity alongside `localhost` / `127.0.0.1` while rejecting embedded userinfo (`user@host`, CWE-918) and empty or hostless URLs (`""`, `"   "`, `"https:///path"`).
+- **Client Boolean Timeout Parity (`mailgun/client.py`):** `BaseClient.__init__` suppresses the spurious scalar-`int` `DeprecationWarning` on `timeout=bool` before `SecurityGuard.sanitize_timeout()` raises `TypeError` consistently across `Client` and `AsyncClient`.
+- **Fuzzer Image Update (`.clusterfuzzlite/Dockerfile`):** Bumped `oss-fuzz-base/base-builder-python` base image digest (`PR #86`).
 
 ### Changed
 
-- **Endpoint & Domain Handler Consolidation (`mailgun/endpoints.py`, `mailgun/handlers/domains_handler.py`):** Switched `_load_handler()` to `@lru_cache(maxsize=32)` dispatch over `_HANDLER_LOADERS` (retaining the `_lazy_*` loader functions) with PEP 562 `__getattr__()` lazy `asyncio` resolution (`mailgun.endpoints.asyncio`), materialized `Iterable` inputs in `build_path_from_keys()`, consolidated shared dry-run, retry warning, terminal transport error, stream HTTP error, and verb header helpers onto `BaseEndpoint`, and unified domain v3/v4 webhook URL construction via `_build_domain_webhook_url()`.
-- **Routing, Builders, Pydantic & Standalone Stubs (`mailgun/config.py`, `mailgun/builders.py`, `mailgun/ext/pydantic/models.py`, `scripts/check_stubs.py`):** Added `_raise_invalid_endpoint()` and included `routes.ROUTE_ALIASES` (`domains_webhooks`) in `Config.available_endpoints`; reused `mailgun._json.dumps` in `MailgunMessageBuilder` and `MailgunTemplateBuilder`; reused `mailgun.security._CONTROL_CHAR_RE` and allowed `"t:"` tracking keys in `SendMessageSchema`; and decoupled `.pyi` type stubs (`client.pyi`, `endpoints.pyi`) from unconditional `httpx2` imports while retaining `httpx2: Any`.
-- **Packaging, CI, Fuzzing & Tooling (`pyproject.toml`, `conda.recipe/meta.yaml`, `.github/workflows/publish.yml`, `.pre-commit-config.yaml`, `tests/fuzz/fuzz.dict`, `Makefile`):** Pinned `setuptools-scm>=8.0`, updated all 27 renamed Ruff selectors and 10 inline suppressions to stable short codes, added `[tool.ty]` / `[tool.uv]` configuration, pruned obsolete `docs`/`metrics`/`other` extras (`codecov` -> `coverage >=7.16.2`), and excluded dev/fuzz Conda YAMLs from `MANIFEST.in`; guarded `conda.recipe/meta.yaml` `_version.py` extraction under `SETUPTOOLS_SCM_PRETEND_VERSION` / `GIT_DESCRIBE_TAG` with a `'0.0.0.dev0'` fallback and added `Makefile` and `README.md` to `test.source_files`; grouped `GITHUB_ENV`/`GITHUB_OUTPUT` redirects in `publish.yml`; updated `.pre-commit-config.yaml` with `ty`, `zizmor`, and `actionlint` hooks; synced `tests/fuzz/fuzz.dict` with harvested security tokens; and cleaned obsolete `Makefile` targets (`black`, `isort`, `flake8`, `pylint`, `refurb`, `docconvert`, `twine upload`, `-dev` suffix) while wiring `lint`/`typecheck`/`check-stubs`/`check-hygiene`/`test`.
-- **Docs & Supported Versions (`README.md`, `SECURITY.md`, `MIGRATION.md`):** Added a 2-row Shields.io badge header to `README.md`, documented the `v1.12.0` `orjson` quarantine and URL/routing updates in `MIGRATION.md` and `SECURITY.md`, and marked both `1.12.x` and `1.11.x` as supported in `SECURITY.md`.
+- **Endpoint & Domain Handler Consolidation (`mailgun/endpoints.py`, `mailgun/handlers/domains_handler.py`):** Switched `_load_handler()` to `@lru_cache(maxsize=32)` dispatch over `_HANDLER_LOADERS` while keeping `_lazy_*` loaders and PEP 562 `__getattr__("asyncio")` lazy resolution (`mailgun.endpoints.asyncio`), materialized `Iterable` inputs in `build_path_from_keys()`, moved shared dry-run, retry-warning, terminal-transport-error, stream-HTTP-error, and verb-header helpers onto `BaseEndpoint`, and unified domain v3/v4 webhook URL construction via `_build_domain_webhook_url()`.
+- **Routing, Builders, Pydantic & Standalone Stubs (`mailgun/config.py`, `mailgun/builders.py`, `mailgun/ext/pydantic/models.py`, `scripts/check_stubs.py`):** Added `_raise_invalid_endpoint()` and included `routes.ROUTE_ALIASES` (`domains_webhooks`) in `Config.available_endpoints`; reused `mailgun._json.dumps` in `MailgunMessageBuilder` and `MailgunTemplateBuilder`; reused `mailgun.security._CONTROL_CHAR_RE` and allowed `"t:"` template keys (`t:version`, `t:text`, `t:variables`) in `SendMessageSchema`; and decoupled `.pyi` stubs (`client.pyi`, `endpoints.pyi`) from unconditional `import httpx2` while retaining `httpx2: Any`.
+- **Tag-Driven Versioning & Packaging (`mailgun/_version.py`, `.gitignore`, `pyproject.toml`, `conda.recipe/meta.yaml`, `MANIFEST.in`):** Removed tracked `mailgun/_version.py` from git and added it to `.gitignore`; pinned `setuptools-scm>=8.0` with `version_file`, `version_file_template`, and argv-list `git_describe_command`; guarded `conda.recipe/meta.yaml` version extraction under `SETUPTOOLS_SCM_PRETEND_VERSION` / `GIT_DESCRIBE_TAG` with `'0.0.0.dev0'` fallback and `Makefile`/`README.md` in `test.source_files`; and excluded dev/fuzz Conda files from `MANIFEST.in`.
+- **Linting, Environment Config & Tooling (`pyproject.toml`, `Makefile`, `tests/fuzz/fuzz.dict`):** Updated all 27 renamed Ruff selectors and 10 inline suppressions to short codes; configured `[tool.ty]` and `[tool.uv]`; restricted `atheris` to Python `< 3.15` on non-Windows platforms; pruned obsolete `docs`/`metrics`/`other` extras (`codecov` -> `coverage >=7.16.2`); commented out yanked `# "conda-build"`; synced `tests/fuzz/fuzz.dict` (`3,016 -> 3,021` tokens); and pruned obsolete `Makefile` targets (`black`, `isort`, `flake8`, `pylint`, `refurb`, `docconvert`, `twine upload`, `-dev` suffix) while wiring `lint`, `typecheck`, `check-stubs`, `check-hygiene`, and `test`.
+- **Docs & Supported Versions (`README.md`, `SECURITY.md`, `MIGRATION.md`):** Added a 2-row Shields.io badge header and corrected install/DX examples in `README.md`, documented the `v1.12.0` `orjson` quarantine, URL guard, and stub updates in `MIGRATION.md` and `SECURITY.md`, and marked `1.12.x` as supported in `SECURITY.md`.
+
+### Fixed
+
+- **Logging Filter & Async Teardown Typing (`mailgun/filters.py`, `mailgun/client.py`):** Preserved `list` type on `record.args` in `RedactingFilter.filter()` and cleared `httpx_client.auth` cleanly in `AsyncClient.aclose()` without strict type-checker errors.
+- **GitHub Release Staging & Pagination (`.github/workflows/publish.yml`, `.pre-commit-config.yaml`):** Restricted `stage-github-release` to `github.event_name == 'push'`, switched `gh api` release lookup to `--paginate` (`37+` repository releases) with `jq -sc 'first // empty'`, grouped `GITHUB_ENV`/`GITHUB_OUTPUT` redirects, added `ty`, `zizmor`, and `actionlint` hooks, and normalized `mailgun_bounces_test.csv` to LF line endings.
+
+### Pull Requests Merged
+
+- PR #86: build(deps): Bump oss-fuzz-base/base-builder-python in /.clusterfuzzlite.
+- PR #88: Feat/v1.12.0.
+- PR #89: release(v1.12.0): polish docs, fix publish pagination, and prepare v1.12.0 release.
 
 ## [1.11.1] - 2026-12-09
 
 ### Fixed
 
 - **GitHub Immutable Releases CI/CD (`publish.yml`):** Exported `tag_name` from `build`, added `stage-github-release` (running after `build` and `publish-testpypi` on `v*` stable and RC tag pushes) to create or update a draft GitHub release with `mailgun-<version>.cdx.json` attached before publication, and updated `Attach SBOM to GitHub Release` in `publish` to skip cleanly when the SBOM is already attached or the release is immutable (preventing post-PyPI HTTP 422 failures).
+
+### Pull Requests Merged
+
+- PR #85: hotfix/v1.11.1.
 
 ## [1.11.0] - 2026-12-09
 
@@ -197,7 +214,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 - **Architectural Refactoring:** Completely decoupled the monolithic `client.py` into highly cohesive, single-responsibility modules (`builders.py`, `client.py`, `config.py`, `endpoints.py`, `filters.py`, `logger.py`, `routes.py`, `security.py`, `types.py`), massively reducing technical debt.
 - **Resource Management:** Added explicit `.close()` and `.aclose()` methods to the sync and async clients to cleanly terminate internal `requests.Session` and `httpx.AsyncClient` instances.
 - **O(1) Dynamic Routing:** Replaced the legacy hardcoded if/else endpoint resolution with a high-performance, immutable O(1) prefix-routing dictionary (`PREFIX_ROUTES`).
-- **Modernized Examples:** Completely refactored the `mailgun/examples/` directory. Examples now group synchronous and asynchronous equivalents side-by-side and strictly utilize context managers (`with` / `async with`) to demonstrate leak-free execution.
+- **Modernized Examples:** Completely refactored the `mailgun/examples/` directory. Examples now group synchronous and asynchronous equivalents side-by-side and use context managers (`with` / `async with`) to demonstrate leak-free execution.
 
 ### Security
 
@@ -388,7 +405,7 @@ We [keep a changelog.](http://keepachangelog.com/)
 - Add `AsyncClient` and `AsyncEndpoint` that work based on asynchronous approach. Signatures and usage is basically the same but `AsyncClient`
   supports async context manager mode.
 
-- Add `httpx >=0.24.0` as an additional runtime dependency in order to support async/await and also `typing_extensions >=4.7.1` to `environment.yaml`, `environment-dev.yaml`, and `pyproject.toml`.
+- Add `httpx >=0.24.0` as an additional runtime dependency to support async/await and also `typing_extensions >=4.7.1` to `environment.yaml`, `environment-dev.yaml`, and `pyproject.toml`.
 
 - Add missing endpoints:
 
@@ -596,6 +613,8 @@ We [keep a changelog.](http://keepachangelog.com/)
 [1.1.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.1.0
 [1.10.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.10.0
 [1.11.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.11.0
+[1.11.1]: https://github.com/mailgun/mailgun-python/releases/tag/v1.11.1
+[1.12.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.12.0
 [1.2.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.2.0
 [1.3.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.3.0
 [1.4.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.4.0
@@ -606,4 +625,4 @@ We [keep a changelog.](http://keepachangelog.com/)
 [1.8.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.8.0
 [1.9.0]: https://github.com/mailgun/mailgun-python/releases/tag/v1.9.0
 [1.9.1]: https://github.com/mailgun/mailgun-python/releases/tag/v1.9.1
-[unreleased]: https://github.com/mailgun/mailgun-python/compare/v1.11.0...HEAD
+[unreleased]: https://github.com/mailgun/mailgun-python/compare/v1.12.0...HEAD

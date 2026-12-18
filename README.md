@@ -14,10 +14,10 @@
 [![Async Client](https://img.shields.io/badge/Async%20Client-httpx2%20HTTP%2F2-0284c7.svg)](#asyncclient)
 [![Security](https://img.shields.io/badge/Security-TLS%201.2%2B%20%26%20SpamGuard-16a34a.svg)](#security)
 [![Typing](https://img.shields.io/badge/Typing-PEP%20561%20Strict-2563eb.svg)](#type-hinting)
-[![Schemas](https://img.shields.io/badge/Schemas-Pydantic%20v2%20%26%20FastAPI-7c3aed.svg)](#runtime-dependencies)
+[![Schemas](https://img.shields.io/badge/Schemas-Pydantic%20v2%20%26%20FastAPI-7c3aed.svg)](#strict-typed-schemas-mailgunext)
 [![Testing](https://img.shields.io/badge/Testing-MockClient%20%26%20Webhooks-0d9488.svg)](#pip-install)
-[![Performance](https://img.shields.io/badge/Performance-Slotted%20Core-ea580c.svg)](#client-configuration--transport-hardening)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-265%20Paths%20%2F%20411%20Ops-4f46e5.svg)](#usage)
+[![Performance](https://img.shields.io/badge/Performance-Slotted%20Core-ea580c.svg)](#ide-autocompletion--dx)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-265%20Paths%20%2F%20411%20Ops-4f46e5.svg)](#validations--optimize-apis)
 
 Welcome to the official Python SDK for [Mailgun](http://www.mailgun.com/)!
 
@@ -165,6 +165,7 @@ with Client(auth=("api", os.environ["APIKEY"])) as client:
   - [Security](#security)
     - [Enterprise Security Audit Hooks (PEP 578)](#enterprise-security-audit-hooks-pep-578)
     - [Pre-Flight Delivery Validation (SpamGuard)](#pre-flight-delivery-validation-spamguard)
+    - [Verification & Quality Gates](#verification--quality-gates)
   - [Contributors](#contributors)
 
 ## Compatibility
@@ -176,7 +177,7 @@ It guarantees cross-platform compatibility across Linux (`x86_64` and `ubuntu-24
 
 ### Build backend dependencies
 
-To build the `mailgun` package from the sources you need `setuptools` (as a build backend) and `setuptools-scm`.
+To build the `mailgun` package from source, install `setuptools >=77.0.0` and `setuptools-scm >=8.0`.
 
 ### Runtime dependencies
 
@@ -186,11 +187,11 @@ At runtime the package requires `requests >=2.33.0`. Optional extras include:
 - `[speedups]`: Temporarily empty (`orjson <=3.13.0` is quarantined per CERT VU#691395; `MIN_SAFE_ORJSON_VERSION = (3, 13, 1)` falls back transparently to stdlib `json`).
 - `[pydantic]`: `pydantic >=2.13.4` for `mailgun.ext.pydantic` (`SendMessageSchema`).
 - `[fastapi]`: `fastapi >=0.100.0` (plus `pydantic >=2.13.4`) for FastAPI webhook/schema integration.
-- `[all]`: installs `[async]`, `[speedups]`, `[pydantic]`, and `[fastapi]`.
+- `[all]`: installs `[async]`, `[pydantic]`, and `[fastapi]` (`[speedups]` is temporarily empty and omitted during the `orjson <=3.13.0` quarantine).
 
 ### Test dependencies
 
-For running tests you need `pytest >=9.0.3`, `pytest-asyncio`, and `responses` at least. Make sure to provide the environment variables from [Authentication](#authentication).
+Offline suites (`make test`, `test-unit`, `test-contracts`) require `pytest >=9.0.3`, `pytest-asyncio`, and `responses` without API credentials. Live integration suites (`make test-integration`) also require the environment variables in [Authentication](#authentication).
 
 ## Installation
 
@@ -202,13 +203,15 @@ Use the below command to install the Mailgun SDK for Python (synchronous `Client
 pip install mailgun
 ```
 
-To enable `AsyncClient` (`httpx2` HTTP/2 transport) or install optional extras (`orjson <=3.13.0` is quarantined per CERT VU#691395 with automatic stdlib `json` fallback):
+To enable `AsyncClient` (`httpx2` HTTP/2 transport) or install optional extras (`[speedups]` currently installs no extra package while `orjson <=3.13.0` is quarantined per CERT VU#691395 with automatic stdlib `json` fallback):
 
 ```bash
 pip install "mailgun[async]"
-pip install "mailgun[speedups]"
-pip install "mailgun[async,speedups]"
+pip install "mailgun[pydantic]"
+pip install "mailgun[fastapi]"
 pip install "mailgun[all]"
+# [speedups] is temporarily empty and installs no extra package
+pip install "mailgun[speedups]"
 ```
 
 For offline unit testing and webhook verification helpers, import `MockMailgunClient` (`mailgun.testing`) and `verify_webhook_payload` / `parse_webhook_event` (`mailgun.webhooks`) directly from `mailgun` (loaded lazily via PEP 562). See [MIGRATION.md](MIGRATION.md) for `v1.10.x` -> `v1.11.0` and `v1.12.0` details.
@@ -226,31 +229,36 @@ pip install .
 
 #### conda & make
 
-Use the below code to install it locally by `conda` and `make` on Unix platforms:
+Install into your active Python environment with `make install`, or create the `mailgun-dev` Conda environment (`CONDA_ENV_NAME ?= mailgun-dev`) and install there with `make environment`:
 
 ```bash
+# Install into the active Python environment
 make install
+
+# Or create and install into the 'mailgun-dev' Conda environment
+make environment
+conda activate mailgun-dev
 ```
 
 ### For development
 
 #### Using conda
 
-on Linux or macOS:
+On Linux or macOS:
 
 ```bash
 git clone https://github.com/mailgun/mailgun-python
 cd mailgun-python
 ```
 
-- A basic environment with a minimum number of dependencies:
+- Minimal Conda setup (`environment.yaml`, creates `mailgun-dev`):
 
 ```bash
 make dev
-conda activate mailgun
+conda activate mailgun-dev
 ```
 
-- A full dev environment:
+- Full Conda setup (`environment-dev.yaml`, creates `mailgun-dev` and installs `pre-commit` hooks):
 
 ```bash
 make dev-full
@@ -324,7 +332,7 @@ client.messages.create(domain="your-domain.com", data={"to": "user@example.com"}
 
 **The Recommended Variant (Context Manager)**
 
-Initialize your Mailgun client using the with context manager to ensure connection pooling (`requests.Session)` and underlying socket descriptors are gracefully torn down:
+Initialize your Mailgun client using the with context manager to ensure connection pooling (`requests.Session`) and underlying socket descriptors are gracefully torn down:
 
 ```python
 import os
@@ -493,7 +501,7 @@ If the issue persists, please reach out to our support team.
 
 ### IDE Autocompletion & DX
 
-The `Client`/`AsyncClient` utilize a dynamic routing engine but is heavily optimized for modern Developer Experience (DX).
+`Client` and `AsyncClient` use a dynamic routing engine optimized for developer experience (DX).
 
 - **Introspection**: Calling `dir(client)` or using autocomplete in IDEs like VS Code or PyCharm will automatically expose all available API endpoints (e.g., `client.messages`, `client.domains`, `client.bounces`). Internal configuration and state properties (`client.config`, `client.auth`) are strictly isolated from dynamic endpoint dispatching.
 - **Security Guardrails**: If you accidentally print the client instance or an exception traceback occurs in your CI/CD logs, your API key is strictly redacted from memory dumps: (`'api', '***REDACTED***'`).
@@ -521,7 +529,7 @@ Key Behaviors in `dry_run` Mode:
 - Local payload checks (like strict minification and JSON serialization) still execute.
 - Security sanitization and path segment rules still execute.
 - Deprecation warnings will still be raised if you use an outdated endpoint.
-- `sys.audit` events and standard `logging` messages are still emitted, clearly marked with `DRY RUN: Intercepting request...`.
+- `sys.audit` events and standard `logging` messages are still emitted, clearly marked with `DRY RUN: Intercepting sync/async <METHOD> request to ...`.
 
 ### Strict Payload Schemas
 
@@ -559,7 +567,7 @@ try:
     print("✅ Valid payload passed validation!")
     print(f"Data: {valid_payload.to_mailgun_payload()}")
 except ValidationError as e:
-    print(f"❌ Valid payload failed: {e}")
+    print(f"❌ Payload validation failed: {e}")
 ```
 
 **Strict Payload Validation (Pydantic & FastAPI)**:
@@ -717,7 +725,7 @@ with Client(auth=("api", api_key)) as client:
 #### Send an email
 
 Pass the components of the messages such as `To`, `From`, `Subject`, `HTML` and text parts, attachments, etc. Mailgun will build
-a MIME representation of the message and send it. Note: In order to send you must provide one of the following
+a MIME representation of the message and send it. To send a message, provide one of the following
 parameters: `'text'`, `'html'`, `'amp-html'` or `'template'`.
 
 ```python
@@ -945,7 +953,7 @@ def get_dkim_keys() -> None:
 
 Create a domain key.
 Note that once private keys are created or imported they are never exported.
-Alternatively, you can import an existing PEM file containing an RSA private key in `PKCS #1`, `ASn.1 DER` format.
+Alternatively, you can import an existing PEM file containing an RSA private key in `PKCS #1`, `ASN.1 DER` format.
 Note, the pem can be passed as a file attachment or as a form-string parameter.
 
 ```python
@@ -971,7 +979,9 @@ def post_dkim_keys() -> None:
     if not ALLOWED_FILENAME_RE.match(secret_key_filename):
         raise ValueError(f"Invalid filename: {secret_key_filename!r}")
     subprocess.run(
-        ["openssl", "genrsa", "-traditional", "-out", secret_key_filename, "--", "2048"], check=True
+        ["openssl", "genrsa", "-traditional", "-out", secret_key_filename, "--", "2048"],
+        check=True,
+        timeout=30,
     )
 
     files = [
@@ -985,7 +995,6 @@ def post_dkim_keys() -> None:
         "signing_domain": "python.test.domain5",
         "selector": "smtp",
         "bits": "2048",
-        "pem": files,
     }
 
     with Client(auth=("api", os.environ["APIKEY"])) as client:
@@ -1036,7 +1045,7 @@ def get_tracking() -> None:
 
 ### Webhooks
 
-The SDK utilizes Payload-Based Routing. You do not need to worry about calling `/v1`, `/v3`, or `/v4` APIs.
+The SDK uses payload-based routing. You do not need to worry about calling `/v1`, `/v3`, or `/v4` APIs.
 Simply use `client.domains_webhooks` and the SDK will automatically analyze your payload (e.g., looking for `event_types`) and upgrade the request to the modern `v4` multi-event API if applicable.
 
 #### Create a webhook (v4 Multi-Event)
@@ -1906,8 +1915,7 @@ In `mailgun/routes.py`, `_DEPRECATED_ROUTES_PATTERNS` added explicit deprecation
 
 This SDK is fully type-hinted and complies with PEP 561 (`py.typed` included). Static type checkers (`mypy`, `pyright`) are enforced during CI checks.
 
-Because of the dynamic URL dispatch engine (`__getattr__`), IDEs may flag endpoints like `client.messages.create` as `Any`.
-If you enforce strict typing in your application, you may safely ignore these specific dynamically dispatched calls.
+Tracked `.pyi` stubs (`mailgun/client.pyi`, `mailgun/endpoints.pyi`) expose typed route properties for IDEs and static type checkers without requiring `[async]`. Unannotated routes resolved dynamically via `__getattr__` remain typed as `Any`.
 
 ## License
 
@@ -1915,7 +1923,7 @@ If you enforce strict typing in your application, you may safely ignore these sp
 
 ## Contribute
 
-See for details [CONTRIBUTING.md](CONTRIBUTING.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## Security
 
@@ -1923,7 +1931,7 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting and our security poli
 
 ### Enterprise Security Audit Hooks (PEP 578)
 
-For Enterprise and SecOps environments, the Mailgun SDK acts as a security sensor. It emits native Python audit events (`sys.audit`) for Zero-Trust monitoring, including:
+For Enterprise and SecOps environments, the Mailgun SDK emits native Python audit events (`sys.audit`) for Zero-Trust monitoring, including:
 
 - Outbound network requests (Egress tracking)
 - CRLF Header Injection attempts
