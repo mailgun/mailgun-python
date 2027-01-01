@@ -88,6 +88,35 @@ class TestNSAPQCTLSAndCertVerify:
         ctx_no_get_err = _DummySSLSetOnly(raise_on_set=True)
         assert _configure_tls_groups(ctx_no_get_err, allow_256bit_ecc=False) == ()  # type: ignore[arg-type]
 
+    def test_get_groups_not_implemented_on_old_openssl(self) -> None:
+        """Python 3.15+ get_groups() raises NotImplementedError with OpenSSL < 3.5 (issue #94)."""
+        error = NotImplementedError("Getting implemented groups requires OpenSSL 3.5 or later.")
+
+        # OpenSSL accepts the full candidate list
+        ctx_accepts = MagicMock()
+        ctx_accepts.get_groups.side_effect = error
+        assert _configure_tls_groups(ctx_accepts) == PREFERRED_TLS_GROUPS_DEFAULT
+        ctx_accepts.set_groups.assert_called_once_with(":".join(PREFERRED_TLS_GROUPS_DEFAULT))
+
+        # OpenSSL rejects the unknown ML-KEM group names -> no-op
+        ctx_rejects = MagicMock()
+        ctx_rejects.get_groups.side_effect = error
+        ctx_rejects.set_groups.side_effect = ssl.SSLError("unsupported group")
+        assert _configure_tls_groups(ctx_rejects) == ()
+
+        # The full context build must succeed, whatever Python/OpenSSL runs the tests
+        with (
+            patch.object(ssl.SSLContext, "get_groups", side_effect=error, create=True),
+            patch.object(
+                ssl.SSLContext,
+                "set_groups",
+                side_effect=ssl.SSLError("unsupported group"),
+                create=True,
+            ) as set_groups,
+        ):
+            assert isinstance(_build_tls_context(), ssl.SSLContext)
+            set_groups.assert_called_once()
+
     def test_strict_pqc_env_and_create_tls_context(self, monkeypatch: pytest.MonkeyPatch) -> None:
         cache_clear = getattr(_create_tls_context, "cache_clear", None)
         if callable(cache_clear):

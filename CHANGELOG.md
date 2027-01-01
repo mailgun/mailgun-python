@@ -4,6 +4,10 @@ We [keep a changelog.](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+### Fixed
+
+- **Client Construction on Python 3.15 with OpenSSL < 3.5 (`mailgun/security.py`):** `_configure_tls_groups()` now handles the `NotImplementedError` raised by `SSLContext.get_groups()` on OpenSSL builds older than 3.5, which previously propagated out of `Client()` ([#94](https://github.com/mailgun/mailgun-python/issues/94)).
+
 ## [1.12.0] - 2026-12-18
 
 ### Security
